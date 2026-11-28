@@ -1,5 +1,8 @@
 # Local development only: ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 bonflow:
+  api:
+    # Flutter web (flutter run -d chrome) serves the app from a random localhost port
+    allowed-origins: http://localhost:*,http://127.0.0.1:*
   security:
     jwt-secret: dev-only-secret-change-me-0123456789abcdef
     bootstrap-admin-password: admin

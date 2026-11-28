@@ -73,7 +73,8 @@ public class MasterDataService {
                                         .map(m -> new MasterDataSnapshot.ModifierDto(m.getId(), m.getName()))
                                         .toList()))
                         .toList(),
-                new MasterDataSnapshot.SettingsDto(settings.coursesEnabled()));
+                new MasterDataSnapshot.SettingsDto(settings.coursesEnabled(), settings.followUpEnabled(),
+                        settings.completionEnabled()));
     }
 
     /**

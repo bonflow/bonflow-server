@@ -21,11 +21,20 @@ public class SettingsView extends VerticalLayout {
         Checkbox courses = new Checkbox("Gänge bei Bestellungen verwenden");
         courses.setHelperText("Ausgeschaltet verschwindet die Gang-Auswahl in der App und im Bestelldialog.");
         courses.setValue(settings.coursesEnabled());
+        Checkbox followUp = new Checkbox("Nachbestellungen erlauben");
+        followUp.setHelperText("Ausgeschaltet ist jede Bestellung eine neue Bestellung; die Nachbestell-Auswahl entfällt.");
+        followUp.setValue(settings.followUpEnabled());
+        Checkbox completion = new Checkbox("Bestellungen manuell abschliessen");
+        completion.setHelperText("Ausgeschaltet entfällt \"Abschliessen\" in der App: Eine Bestellung gilt als "
+                + "abgeschlossen, sobald alle Stationen sie fertig gemeldet haben.");
+        completion.setValue(settings.completionEnabled());
         Button save = new Button("Speichern", e -> {
             settings.setCoursesEnabled(courses.getValue());
+            settings.setFollowUpEnabled(followUp.getValue());
+            settings.setCompletionEnabled(completion.getValue());
             Notification.show("Einstellungen gespeichert.", 3000, Notification.Position.BOTTOM_END);
         });
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        add(new H2("Einstellungen"), courses, save);
+        add(new H2("Einstellungen"), courses, followUp, completion, save);
     }
 }

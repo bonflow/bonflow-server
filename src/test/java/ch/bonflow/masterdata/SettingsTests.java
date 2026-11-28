@@ -32,4 +32,16 @@ class SettingsTests {
         settings.setCoursesEnabled(true);
         assertThat(masterData.snapshot().settings().coursesEnabled()).isTrue();
     }
+
+    @Test
+    void orderSwitchesAreOnByDefaultAndReachTheApp() {
+        assertThat(masterData.snapshot().settings().followUpEnabled()).isTrue();
+        assertThat(masterData.snapshot().settings().completionEnabled()).isTrue();
+
+        settings.setFollowUpEnabled(false);
+        settings.setCompletionEnabled(false);
+
+        assertThat(masterData.snapshot().settings().followUpEnabled()).isFalse();
+        assertThat(masterData.snapshot().settings().completionEnabled()).isFalse();
+    }
 }

@@ -24,6 +24,7 @@ import ch.bonflow.masterdata.DiningTable;
 import ch.bonflow.masterdata.DiningTableRepository;
 import ch.bonflow.masterdata.ModifierGroup;
 import ch.bonflow.masterdata.ModifierGroupRepository;
+import ch.bonflow.masterdata.SettingsService;
 import ch.bonflow.masterdata.Station;
 import ch.bonflow.masterdata.StationRepository;
 import ch.bonflow.routing.TicketKind;
@@ -91,6 +92,8 @@ class OrderFlowTests {
     ArticleRepository articles;
     @Autowired
     EventCollector collector;
+    @Autowired
+    SettingsService settings;
 
     long waiterId;
     long tableId;
@@ -264,6 +267,47 @@ class OrderFlowTests {
         assertThat(orders.complete(id).status()).isEqualTo(OrderStatus.COMPLETED);
         assertThat(orders.openOrdersOfTable(tableId)).isEmpty();
         assertThatThrownBy(() -> orders.complete(id)).isInstanceOf(OrderRejectedException.class);
+    }
+
+    @Test
+    void followUpsCanBeSwitchedOff() {
+        UUID id = UUID.randomUUID();
+        orders.submit(order(id, line(beer, 1)), waiterId);
+        settings.setFollowUpEnabled(false);
+
+        assertThatThrownBy(() -> orders.addItems(id, new AddItems(2, List.of(line(beer, 1)))))
+                .isInstanceOf(OrderRejectedException.class).hasMessageContaining("disabled");
+    }
+
+    @Test
+    void withoutManualCompletionAnOrderIsDoneWhenAllStationsAreDone() {
+        settings.setCompletionEnabled(false);
+        UUID id = UUID.randomUUID();
+        OrderView view = orders.submit(order(id, line(schnitzel, 1), line(beer, 1)), waiterId).order();
+
+        assertThatThrownBy(() -> orders.complete(id)).isInstanceOf(OrderRejectedException.class);
+
+        long kitchen = ticketOf(view, kitchenId).id();
+        tickets.advance(kitchen);
+        tickets.advance(kitchen);
+        assertThat(orders.get(id).status()).isEqualTo(OrderStatus.SUBMITTED);
+
+        long bar = ticketOf(view, barId).id();
+        tickets.advance(bar);
+        tickets.advance(bar);
+        assertThat(orders.get(id).status()).isEqualTo(OrderStatus.COMPLETED);
+        assertThat(orders.openOrdersOfTable(tableId)).isEmpty();
+    }
+
+    @Test
+    void withManualCompletionDoneStationsLeaveTheOrderOpen() {
+        UUID id = UUID.randomUUID();
+        OrderView view = orders.submit(order(id, line(beer, 1)), waiterId).order();
+        long bar = ticketOf(view, barId).id();
+        tickets.advance(bar);
+        tickets.advance(bar);
+
+        assertThat(orders.get(id).status()).isEqualTo(OrderStatus.SUBMITTED);
     }
 
     @Test

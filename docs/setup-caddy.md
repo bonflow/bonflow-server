@@ -95,7 +95,16 @@ Let's Encrypt. Then every device accepts it without installing anything.
 
 ```caddyfile
 bonflow.example.ch {
-	reverse_proxy app:8080
+	# only if you serve the web app (see "Waiter app in the browser" below)
+	redir /app /app/
+	handle_path /app/* {
+		root * /srv/webapp
+		file_server
+	}
+
+	handle {
+		reverse_proxy app:8080
+	}
 }
 ```
 
@@ -152,6 +161,21 @@ Open `https://bonflow.lan/admin` and sign in with `admin` and `BONFLOW_ADMIN_PAS
    `https://bonflow.lan/station/<station id>` in a browser in kiosk/fullscreen mode (the link is in
    *Stationen*).
 4. In the waiter app enter `https://bonflow.lan` as the server address.
+
+### Waiter app in the browser (optional)
+
+The web build of the waiter app can be served by the same Caddy, so the app and the API share one
+origin and no CORS setting is needed. Download `bonflow-app-web-vX.Y.Z.zip` from the releases of
+`bonflow-app` and unpack it into `./webapp` next to `docker-compose.yml`:
+
+```bash
+mkdir -p webapp && unzip -o bonflow-app-web-v0.1.0.zip -d webapp
+```
+
+Then open `https://bonflow.lan/app/` and enter `https://bonflow.lan` as the server address. An
+update is the same command with the newer zip; no restart is needed. The `redir` and
+`handle_path` blocks are in the repository's `docker/caddy/Caddyfile` and in the option B example;
+with your own Caddyfile copy them into your site block. The web build is made for the path `/app/`.
 
 ## 7. Operation
 

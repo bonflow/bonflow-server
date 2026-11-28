@@ -132,7 +132,10 @@ the `/app/` block that serves the web app.
 #   webapp:
 ```
 
-The web app is then available at `https://<your-domain>/app/` and uses the server's own address. In
+The web app is then available at `https://<your-domain>/app/` and uses the server's own address
+(this works because the proxy serves the app and the API on the same host and port; for a setup
+behind your own proxy or NAS see "With your own reverse proxy" in
+[docs/setup-caddy.md](docs/setup-caddy.md)). In
 the full `docker-compose.yml` of this repository the same is switched on with
 `COMPOSE_PROFILES=web` in `.env`.
 

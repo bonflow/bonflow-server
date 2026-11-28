@@ -16,10 +16,13 @@ import ch.bonflow.masterdata.DiningTable;
 import ch.bonflow.masterdata.DiningTableRepository;
 import ch.bonflow.masterdata.Modifier;
 import ch.bonflow.masterdata.ModifierGroup;
+import ch.bonflow.masterdata.SettingsService;
 import ch.bonflow.masterdata.Station;
 import ch.bonflow.routing.TicketKind;
 import ch.bonflow.routing.TicketService;
 import ch.bonflow.routing.TicketService.RoutedItem;
+import ch.bonflow.routing.TicketStatus;
+import ch.bonflow.routing.TicketStatusChanged;
 import ch.bonflow.routing.TicketSummary;
 import ch.bonflow.users.WaiterService;
 import jakarta.persistence.criteria.Predicate;
@@ -28,6 +31,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,10 +50,13 @@ public class OrderService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final WaiterService waiters;
+    private final SettingsService settings;
 
     OrderService(CustomerOrderRepository orders, DiningTableRepository tables, ArticleRepository articles,
-            TicketService tickets, ApplicationEventPublisher events, Clock clock, WaiterService waiters) {
+            TicketService tickets, ApplicationEventPublisher events, Clock clock, WaiterService waiters,
+            SettingsService settings) {
         this.waiters = waiters;
+        this.settings = settings;
         this.orders = orders;
         this.tables = tables;
         this.articles = articles;
@@ -80,6 +87,9 @@ public class OrderService {
 
     @Transactional
     public OrderView addItems(UUID orderId, AddItems cmd) {
+        if (!settings.followUpEnabled()) {
+            throw new OrderRejectedException("Follow-up orders are disabled, submit a new order");
+        }
         CustomerOrder order = requireOpen(orderId);
         int next = order.lastSubmissionNo() + 1;
         if (cmd.submissionNo() != next) {
@@ -134,9 +144,30 @@ public class OrderService {
     /** The table is done (e.g. paid); no further items can be added. */
     @Transactional
     public OrderView complete(UUID orderId) {
+        if (!settings.completionEnabled()) {
+            throw new OrderRejectedException("Orders are completed automatically, manual completion is disabled");
+        }
         CustomerOrder order = requireOpen(orderId);
         order.complete();
         return view(order);
+    }
+
+    /**
+     * With manual completion switched off, an order is done when every station has finished the
+     * tickets of its items (cancellation tickets do not count).
+     */
+    @EventListener
+    @Transactional
+    public void on(TicketStatusChanged event) {
+        if (event.status() != TicketStatus.DONE || settings.completionEnabled()) {
+            return;
+        }
+        tickets.find(event.ticketId()).ifPresent(ticket -> orders.findById(ticket.orderId())
+                .filter(order -> order.getStatus() == OrderStatus.SUBMITTED)
+                .filter(order -> tickets.ticketsOfOrder(order.getId()).stream()
+                        .filter(t -> t.kind() != TicketKind.STORNO)
+                        .allMatch(t -> t.status() == TicketStatus.DONE))
+                .ifPresent(CustomerOrder::complete));
     }
 
     @Transactional(readOnly = true)

@@ -191,7 +191,7 @@ public class OrdersView extends VerticalLayout {
             VerticalLayout content = new VerticalLayout(
                     new Paragraph("Bedienung: " + detail.waiterName() + " · Status: " + label(detail.status())
                             + (detail.note() == null ? "" : " · Notiz: " + detail.note())));
-            if (open) {
+            if (open && settingsService.followUpEnabled()) {
                 Button addItems = new Button("Positionen nachbestellen", VaadinIcon.PLUS.create(),
                         e -> openAddition(orderId, render[0]));
                 addItems.addThemeVariants(ButtonVariant.LUMO_PRIMARY);

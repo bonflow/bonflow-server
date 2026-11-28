@@ -98,6 +98,44 @@ volumes:
   db-data:
 ```
 
+### Example: with HTTPS and the waiter web app
+
+Add these services and volumes to the example above (the `app` service then needs no `ports`).
+`Caddyfile` is the one from [docs/setup-caddy.md](docs/setup-caddy.md), option A or B; it contains
+the `/app/` block that serves the web app.
+
+```yaml
+  webapp:   # copies the web app into the shared volume and exits
+    image: ghcr.io/bonflow/bonflow-app-web:0.1.0   # use the latest release
+    restart: "no"
+    volumes:
+      - webapp:/target
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_started
+      webapp:
+        condition: service_completed_successfully
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - webapp:/srv/webapp:ro
+      - caddy-data:/data
+
+# under the existing top-level volumes:
+#   caddy-data:
+#   webapp:
+```
+
+The web app is then available at `https://<your-domain>/app/` and uses the server's own address. In
+the full `docker-compose.yml` of this repository the same is switched on with
+`COMPOSE_PROFILES=web` in `.env`.
+
 ```bash
 docker compose up -d
 ```

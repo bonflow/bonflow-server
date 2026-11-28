@@ -164,18 +164,25 @@ Open `https://bonflow.lan/admin` and sign in with `admin` and `BONFLOW_ADMIN_PAS
 
 ### Waiter app in the browser (optional)
 
-The web build of the waiter app can be served by the same Caddy, so the app and the API share one
-origin and no CORS setting is needed. Download `bonflow-app-web-vX.Y.Z.zip` from the releases of
-`bonflow-app` and unpack it into `./webapp` next to `docker-compose.yml`:
+The web build of the waiter app is published as the image `ghcr.io/bonflow/bonflow-app-web`
+(built by the release of `bonflow-app`). The same Caddy serves it under `/app/`, so the app and the
+API share one origin: no CORS setting is needed and the web app uses the server's address on its
+own. Switch it on in `.env`:
 
 ```bash
-mkdir -p webapp && unzip -o bonflow-app-web-v0.1.0.zip -d webapp
+COMPOSE_PROFILES=web
+#BONFLOW_WEBAPP_VERSION=0.1.0     # default: latest
 ```
 
-Then open `https://bonflow.lan/app/` and enter `https://bonflow.lan` as the server address. An
-update is the same command with the newer zip; no restart is needed. The `redir` and
-`handle_path` blocks are in the repository's `docker/caddy/Caddyfile` and in the option B example;
-with your own Caddyfile copy them into your site block. The web build is made for the path `/app/`.
+```bash
+docker compose up -d
+```
+
+The service `webapp` copies the files of the image into a volume and exits; `proxy` serves them.
+Then open `https://bonflow.lan/app/`. An update is `docker compose pull && docker compose up -d`
+(or a new `BONFLOW_WEBAPP_VERSION`). The `redir` and `handle_path` blocks are in the repository's
+`docker/caddy/Caddyfile` and in the option B example; with your own Caddyfile copy them into your
+site block.
 
 ## 7. Operation
 

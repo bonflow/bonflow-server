@@ -64,6 +64,8 @@ services:
       - "80:80"
     volumes:
       - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # waiter app as web app, served at /app/ (unpack the web release here)
+      - ./webapp:/srv/webapp:ro
       - caddy-data:/data
 
 volumes:

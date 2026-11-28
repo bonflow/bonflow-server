@@ -51,3 +51,7 @@ vaadin-dev-bundle/
 
 # Database dumps written by the backup service
 /backups/
+
+# unpacked web build of the waiter app (docs/setup-caddy.md)
+/webapp/*
+!/webapp/.gitkeep

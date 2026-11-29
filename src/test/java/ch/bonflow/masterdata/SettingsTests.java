@@ -44,4 +44,14 @@ class SettingsTests {
         assertThat(masterData.snapshot().settings().followUpEnabled()).isFalse();
         assertThat(masterData.snapshot().settings().completionEnabled()).isFalse();
     }
+
+    @Test
+    void categoryFoldersAreOffByDefaultAndReachTheApp() {
+        assertThat(masterData.snapshot().settings().categoryFoldersEnabled()).isFalse();
+
+        settings.setCategoryFoldersEnabled(true);
+
+        assertThat(settings.categoryFoldersEnabled()).isTrue();
+        assertThat(masterData.snapshot().settings().categoryFoldersEnabled()).isTrue();
+    }
 }

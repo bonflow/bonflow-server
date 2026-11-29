@@ -31,9 +31,12 @@ public record MasterDataSnapshot(
     public record CategoryDto(long id, String name, int sortOrder, Long parentId, String color) {
     }
 
-    /** {@code stationId} is already resolved: article override, else the category's default (may be null). */
+    /**
+     * {@code stationId} is already resolved: article override, else the category's default (may be null).
+     * {@code color} is already resolved: the article's own, else its category's (may be null).
+     */
     public record ArticleDto(long id, String name, String shortName, long categoryId, BigDecimal price,
-            Long stationId, List<Long> modifierGroupIds, boolean soldOut) {
+            Long stationId, List<Long> modifierGroupIds, boolean soldOut, String color) {
     }
 
     public record ModifierGroupDto(long id, String name, boolean multiSelect, List<ModifierDto> modifiers) {

@@ -295,7 +295,8 @@ class NewOrderDialog extends Dialog {
             }
             TouchButton tile = new TouchButton(article.getName(), article.isSoldOut() ? "ausverkauft"
                     : article.getPrice() == null ? null : article.getPrice().toPlainString(),
-                    article.isSoldOut() ? null : categoryColor(article.getCategory()), false,
+                    article.isSoldOut() ? null
+                            : article.getColor() != null ? article.getColor() : categoryColor(article.getCategory()), false,
                     () -> addArticle(article));
             if (article.isSoldOut()) {
                 tile.getStyle().set("opacity", "0.45").set("text-decoration", "line-through");

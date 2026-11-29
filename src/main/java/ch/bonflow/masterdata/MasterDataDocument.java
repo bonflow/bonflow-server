@@ -43,6 +43,6 @@ public record MasterDataDocument(
 
     /** @param category path of the category, see {@link CategoryEntry} */
     public record ArticleEntry(String name, String shortName, List<String> category, BigDecimal price,
-            Boolean active, String stationOverride, List<String> modifierGroups) {
+            Boolean active, String stationOverride, List<String> modifierGroups, String color) {
     }
 }

@@ -63,6 +63,7 @@ public class ArticlesView extends CrudView<Article> {
         grid.addColumn(a -> a.resolveStation() == null ? "–" : a.resolveStation().getName())
                 .setHeader("Station");
         grid.addColumn(Article::getPrice).setHeader("Preis");
+        grid.addComponentColumn(a -> ColorField.dot(a.getColor())).setHeader("Farbe").setAutoWidth(true).setFlexGrow(0);
         grid.addColumn(a -> a.isActive() ? "ja" : "nein").setHeader("Aktiv");
         grid.addComponentColumn(a -> {
             Checkbox soldOut = new Checkbox(a.isSoldOut());
@@ -97,6 +98,7 @@ public class ArticlesView extends CrudView<Article> {
         MultiSelectComboBox<ModifierGroup> groups = new MultiSelectComboBox<>("Modifier-Gruppen");
         groups.setItems(modifierGroups.findAll());
         groups.setItemLabelGenerator(ModifierGroup::getName);
+        ColorField color = new ColorField("Farbe (leer = Farbe der Kategorie)");
         Checkbox active = new Checkbox("Aktiv (nicht mehr im Sortiment = deaktivieren)");
         Checkbox soldOut = new Checkbox("Ausverkauft (bleibt sichtbar, nicht bestellbar)");
 
@@ -109,9 +111,10 @@ public class ArticlesView extends CrudView<Article> {
                 .bind(Article::getPrice, (a, v) -> a.setPrice(v == null ? BigDecimal.ZERO : v));
         binder.forField(override).bind(Article::getStationOverride, Article::setStationOverride);
         binder.forField(groups).bind(Article::getModifierGroups, Article::setModifierGroups);
+        binder.forField(color).bind(Article::getColor, Article::setColor);
         binder.forField(active).bind(Article::isActive, Article::setActive);
         binder.forField(soldOut).bind(Article::isSoldOut, Article::setSoldOut);
-        form.add(name, shortName, category, price, override, groups, active, soldOut);
+        form.add(name, shortName, category, price, override, groups, color, active, soldOut);
     }
 
     @Override

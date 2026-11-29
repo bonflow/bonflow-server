@@ -1,5 +1,8 @@
 # bonflow-server
 
+**[BonFlow](https://bonflow.ch)**: self-hosted ordering system for restaurants and venues. More at
+[bonflow.ch](https://bonflow.ch).
+
 Backend of the BonFlow restaurant/venue ordering system: REST API for the waiters' Flutter app
 ([bonflow-app](https://github.com/bonflow/bonflow-app)), Vaadin admin UI, Vaadin station
 displays and receipt-printer output. One Spring Boot application (modular monolith).

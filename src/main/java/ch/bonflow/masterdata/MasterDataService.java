@@ -75,7 +75,7 @@ public class MasterDataService {
                                         .toList()))
                         .toList(),
                 new MasterDataSnapshot.SettingsDto(settings.coursesEnabled(), settings.followUpEnabled(),
-                        settings.completionEnabled()));
+                        settings.completionEnabled(), settings.categoryFoldersEnabled()));
     }
 
     /**

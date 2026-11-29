@@ -11,6 +11,8 @@ public class SettingsService {
     static final String FOLLOW_UP_ENABLED = "orders.follow-up.enabled";
     static final String COMPLETION_ENABLED = "orders.completion.enabled";
 
+    static final String CATEGORY_FOLDERS_ENABLED = "menu.category-folders.enabled";
+
     private final AppSettingRepository settings;
 
     SettingsService(AppSettingRepository settings) {
@@ -56,8 +58,26 @@ public class SettingsService {
         set(COMPLETION_ENABLED, enabled);
     }
 
+    /**
+     * Whether the app shows the article categories as folders (tap a category to see its subcategories and
+     * articles). Off by default: the app shows all categories on one page.
+     */
+    @Transactional(readOnly = true)
+    public boolean categoryFoldersEnabled() {
+        return flag(CATEGORY_FOLDERS_ENABLED, false);
+    }
+
+    @Transactional
+    public void setCategoryFoldersEnabled(boolean enabled) {
+        set(CATEGORY_FOLDERS_ENABLED, enabled);
+    }
+
     private boolean flag(String key) {
-        return settings.findById(key).map(s -> Boolean.parseBoolean(s.getValue())).orElse(true);
+        return flag(key, true);
+    }
+
+    private boolean flag(String key, boolean defaultValue) {
+        return settings.findById(key).map(s -> Boolean.parseBoolean(s.getValue())).orElse(defaultValue);
     }
 
     private void set(String key, boolean enabled) {

@@ -46,6 +46,7 @@ public record MasterDataSnapshot(
     }
 
     /** Venue wide settings the app has to follow. */
-    public record SettingsDto(boolean coursesEnabled, boolean followUpEnabled, boolean completionEnabled) {
+    public record SettingsDto(boolean coursesEnabled, boolean followUpEnabled, boolean completionEnabled,
+            boolean categoryFoldersEnabled) {
     }
 }

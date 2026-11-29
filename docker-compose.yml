@@ -54,18 +54,33 @@ services:
       - ./backups:/backups
       - ./docker/backup/backup.sh:/backup.sh:ro
 
+  # Optional waiter web app, served at /app/ (enable with COMPOSE_PROFILES=web in .env).
+  # Copies the files of the image into the shared volume and exits; the proxy serves them.
+  webapp:
+    profiles: ["web"]
+    image: ghcr.io/bonflow/bonflow-app-web:${BONFLOW_WEBAPP_VERSION:-latest}
+    restart: "no"
+    volumes:
+      - webapp:/target
+
   proxy:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on:
-      - app
+      app:
+        condition: service_started
+      webapp:
+        condition: service_completed_successfully
+        required: false   # only with COMPOSE_PROFILES=web
     ports:
       - "443:443"
       - "80:80"
     volumes:
       - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - webapp:/srv/webapp:ro
       - caddy-data:/data
 
 volumes:
   db-data:
   caddy-data:
+  webapp:

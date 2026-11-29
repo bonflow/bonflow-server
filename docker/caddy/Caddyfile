@@ -6,5 +6,15 @@
 
 bonflow.lan {
 	tls internal
-	reverse_proxy app:8080
+
+	# Waiter app as web app: unpack the web release into ./webapp (docs/setup-caddy.md)
+	redir /app /app/
+	handle_path /app/* {
+		root * /srv/webapp
+		file_server
+	}
+
+	handle {
+		reverse_proxy app:8080
+	}
 }

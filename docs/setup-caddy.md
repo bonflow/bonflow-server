@@ -95,7 +95,16 @@ Let's Encrypt. Then every device accepts it without installing anything.
 
 ```caddyfile
 bonflow.example.ch {
-	reverse_proxy app:8080
+	# only if you serve the web app (see "Waiter app in the browser" below)
+	redir /app /app/
+	handle_path /app/* {
+		root * /srv/webapp
+		file_server
+	}
+
+	handle {
+		reverse_proxy app:8080
+	}
 }
 ```
 
@@ -152,6 +161,90 @@ Open `https://bonflow.lan/admin` and sign in with `admin` and `BONFLOW_ADMIN_PAS
    `https://bonflow.lan/station/<station id>` in a browser in kiosk/fullscreen mode (the link is in
    *Stationen*).
 4. In the waiter app enter `https://bonflow.lan` as the server address.
+
+### Waiter app in the browser (optional)
+
+The web build of the waiter app is published as the image `ghcr.io/bonflow/bonflow-app-web`
+(built by the release of `bonflow-app`). The same Caddy serves it under `/app/`, so the app and the
+API share one origin: no CORS setting is needed and the web app uses the server's address on its
+own. Switch it on in `.env`:
+
+```bash
+COMPOSE_PROFILES=web
+#BONFLOW_WEBAPP_VERSION=0.1.0     # default: latest
+```
+
+```bash
+docker compose up -d
+```
+
+The service `webapp` copies the files of the image into a volume and exits; `proxy` serves them.
+Then open `https://bonflow.lan/app/`. An update is `docker compose pull && docker compose up -d`
+(or a new `BONFLOW_WEBAPP_VERSION`). The `redir` and `handle_path` blocks are in the repository's
+`docker/caddy/Caddyfile` and in the option B example; with your own Caddyfile copy them into your
+site block.
+
+**Important:** the web app takes the server address from its own address only if the API answers
+there too (same host *and* port). If you serve the files from another port or host than the
+server, the web app asks for the server address at the login, and the server needs
+`BONFLOW_API_ALLOWED_ORIGINS=<origin of the web app>` (CORS).
+
+#### With your own reverse proxy or NAS (Unraid, Synology, ...)
+
+If you do not use the Caddy of this repository, run the web app behind one small web server that
+serves the files **and** forwards everything else to the server. That keeps a single port, the
+address needs no input and no CORS setting. Example `docker-compose.yml` part (with the image
+`bonflow-server` as service `app`):
+
+```yaml
+  webapp:   # copies the web app into the shared volume and exits
+    image: ghcr.io/bonflow/bonflow-app-web:latest
+    restart: "no"
+    volumes:
+      - webapp:/target
+
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_started
+      webapp:
+        condition: service_completed_successfully
+    ports:
+      - "9091:80"            # the one port for admin, app and API
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - webapp:/srv/app:ro
+
+volumes:
+  webapp:
+```
+
+`Caddyfile` next to the compose file:
+
+```caddyfile
+:80 {
+	redir /app /app/
+	handle_path /app/* {
+		root * /srv/app
+		file_server
+	}
+	handle {
+		reverse_proxy app:8080
+	}
+}
+```
+
+Now `http://<server>:9091/app/` is the web app, `/admin` the admin UI and `/api` the API. Remove
+`ports` from the `app` service and, if a TLS proxy runs in front, point it at `web:80` only. Do
+not put the volume inside the PostgreSQL data directory; use a named volume or a separate path.
+The web app image is only a copier: after the first start the container `webapp` shows
+"Exited (0)", that is normal.
+
+Troubleshooting: `docker compose logs webapp` (pull errors mean the package `bonflow-app-web` on
+ghcr.io is still private or the app release has not run), and
+`docker compose exec web ls /srv/app` should list `index.html`.
 
 ## 7. Operation
 

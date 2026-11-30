@@ -51,7 +51,7 @@ public record MasterDataDocument(
      * Arrangement of the menu for one device type ({@code PHONE}, {@code TABLET}). Importing it
      * replaces the arrangement of that device type; articles are found by category path and name.
      */
-    public record LayoutEntry(String deviceType, String mode, Integer columns, FolderEntry root) {
+    public record LayoutEntry(String deviceType, String mode, Integer columns, Integer rowHeight, FolderEntry root) {
     }
 
     public record FolderEntry(String name, String color, List<SlotEntry> slots) {

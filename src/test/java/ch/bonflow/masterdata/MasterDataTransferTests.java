@@ -140,6 +140,7 @@ class MasterDataTransferTests {
         long articleId = fixture.article().getId();
         menuLayouts.setMode(DeviceType.TABLET, LayoutMode.CUSTOM);
         menuLayouts.setColumns(DeviceType.TABLET, 5);
+        menuLayouts.setRowHeight(DeviceType.TABLET, 96);
         MenuFolder root = menuLayouts.root(DeviceType.TABLET);
         MenuFolder warm = menuLayouts.createFolder(root.getId(), 2, "Warm", "#e53935");
         menuLayouts.placeArticle(warm.getId(), 7, articleId);
@@ -151,6 +152,7 @@ class MasterDataTransferTests {
         // something else is arranged meanwhile
         menuLayouts.generateFromCategories(DeviceType.TABLET);
         menuLayouts.setColumns(DeviceType.TABLET, 3);
+        menuLayouts.setRowHeight(DeviceType.TABLET, 50);
         flushAndClear();
 
         ImportResult result = transfer.importData(transfer.parse(file), java.util.EnumSet.of(TransferSection.LAYOUTS));
@@ -160,6 +162,7 @@ class MasterDataTransferTests {
         var tablet = masterData.snapshot().layouts().get(1);
         assertThat(tablet.mode()).isEqualTo("CUSTOM");
         assertThat(tablet.columns()).isEqualTo(5);
+        assertThat(tablet.rowHeight()).isEqualTo(96);
         assertThat(tablet.root().slots()).extracting(MasterDataSnapshot.SlotDto::position).containsExactly(2, 9);
         assertThat(tablet.root().slots().get(0).folder().name()).isEqualTo("Warm");
         assertThat(tablet.root().slots().get(0).folder().color()).isEqualTo("#E53935");

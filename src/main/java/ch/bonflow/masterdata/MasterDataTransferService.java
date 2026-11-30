@@ -127,7 +127,7 @@ public class MasterDataTransferService {
         List<LayoutEntry> entries = new ArrayList<>();
         for (DeviceType type : DeviceType.values()) {
             MenuLayout layout = menuLayouts.layout(type);
-            entries.add(new LayoutEntry(type.name(), layout.getMode().name(), layout.getColumns(),
+            entries.add(new LayoutEntry(type.name(), layout.getMode().name(), layout.getColumns(), layout.getRowHeight(),
                     folderEntry(menuLayouts.tree(type))));
         }
         return entries;
@@ -351,6 +351,9 @@ public class MasterDataTransferService {
                 int columns = entry.columns() == null ? menuLayouts.layout(type).getColumns() : entry.columns();
                 try {
                     menuLayouts.replaceLayout(type, mode, columns, spec(entry.root(), type.label()));
+                    if (entry.rowHeight() != null) {
+                        menuLayouts.setRowHeight(type, entry.rowHeight());
+                    }
                 } catch (IllegalArgumentException e) {
                     throw new InvalidTransferException("Anordnung " + type.label() + ": " + e.getMessage());
                 }

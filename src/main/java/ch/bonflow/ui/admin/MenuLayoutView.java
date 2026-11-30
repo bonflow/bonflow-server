@@ -1,6 +1,10 @@
 package ch.bonflow.ui.admin;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -15,6 +19,7 @@ import ch.bonflow.masterdata.LayoutMode;
 import ch.bonflow.masterdata.MenuFolder;
 import ch.bonflow.masterdata.MenuLayout;
 import ch.bonflow.masterdata.MenuLayoutService;
+import ch.bonflow.masterdata.MenuLayoutService.FolderSpec;
 import ch.bonflow.masterdata.MenuLayoutService.SlotView;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
@@ -69,6 +74,22 @@ public class MenuLayoutView extends VerticalLayout {
     private final Div palette = new Div();
     private final TextField search = new TextField();
     private final Checkbox onlyUnplaced = new Checkbox("Nur nicht eingeordnete");
+    private final IntegerField rowHeight = new IntegerField("Kachelhöhe (dp)");
+    private final Checkbox preview = new Checkbox("Vorschau wie in der App");
+    private final Checkbox multi = new Checkbox("Mehrfachauswahl");
+    private final Button undo = new Button("Rückgängig", VaadinIcon.ARROW_BACKWARD.create());
+    private final Button copy = new Button("Anordnung kopieren", VaadinIcon.COPY.create());
+    private final Button moveMarked = new Button("Hierher verschieben", VaadinIcon.ARROW_RIGHT.create());
+    private final Button removeMarked = new Button("Entfernen", VaadinIcon.TRASH.create());
+    private final Span markedInfo = new Span();
+    private final Set<Long> marked = new LinkedHashSet<>();
+
+    /** State before a change, to take it back: the tree, the settings and where the editor was. */
+    private record Snapshot(FolderSpec tree, LayoutMode mode, int columns, List<String> folderPath) {
+    }
+
+    private static final int UNDO_LIMIT = 20;
+    private final Map<DeviceType, Deque<Snapshot>> undoStacks = new EnumMap<>(DeviceType.class);
 
     /** What is picked for placing by tapping (works without drag and drop): {@code A:<id>} or {@code S:<id>}. */
     private String selection;
@@ -109,12 +130,40 @@ public class MenuLayoutView extends VerticalLayout {
             }
         });
         generate.addClickListener(e -> confirmGenerate());
+        rowHeight.setMin(40);
+        rowHeight.setMax(140);
+        rowHeight.setStep(4);
+        rowHeight.setStepButtonsVisible(true);
+        rowHeight.setWidth("9rem");
+        rowHeight.addValueChangeListener(e -> {
+            if (!loading && e.getValue() != null) {
+                run(() -> service.setRowHeight(device, e.getValue()));
+                renderGrid();
+            }
+        });
+        preview.addValueChangeListener(e -> renderGrid());
+        multi.addValueChangeListener(e -> {
+            selection = null;
+            if (!e.getValue()) {
+                marked.clear();
+            }
+            render();
+        });
+        undo.addClickListener(e -> undo());
+        undo.setEnabled(false);
+        copy.addClickListener(e -> confirmCopy());
+        moveMarked.addClickListener(e -> moveMarkedHere(null));
+        removeMarked.addClickListener(e -> removeMarked());
 
         Button transferButton = new Button("Import / Export", VaadinIcon.EXCHANGE.create(),
                 e -> new TransferDialog(transfer, List.of(ch.bonflow.masterdata.TransferSection.LAYOUTS),
                         this::reload).open());
-        HorizontalLayout toolbar = new HorizontalLayout(mode, columns, generate, transferButton);
+        HorizontalLayout toolbar = new HorizontalLayout(mode, columns, rowHeight, generate, copy, transferButton);
         toolbar.setDefaultVerticalComponentAlignment(Alignment.END);
+        toolbar.setWrap(true);
+        HorizontalLayout tools = new HorizontalLayout(undo, preview, multi, moveMarked, removeMarked, markedInfo);
+        tools.setDefaultVerticalComponentAlignment(Alignment.CENTER);
+        tools.setWrap(true);
 
         path.getStyle().set("display", "flex").set("flex-wrap", "wrap").set("gap", "0.25rem")
                 .set("align-items", "center");
@@ -133,7 +182,7 @@ public class MenuLayoutView extends VerticalLayout {
         left.setWidth("18rem");
         left.getStyle().set("flex-shrink", "0");
 
-        VerticalLayout right = new VerticalLayout(path, grid,
+        VerticalLayout right = new VerticalLayout(tools, path, grid,
                 new Paragraph("Artikel aus der Liste auf einen Platz ziehen, oder (z.B. auf dem Tablet) erst den Artikel "
                         + "oder einen Platz antippen und dann das Ziel. Plätze lassen sich "
                         + "verschieben (belegte tauschen), auf einen Ordner oder in den Pfad oben ziehen verschiebt "
@@ -156,13 +205,18 @@ public class MenuLayoutView extends VerticalLayout {
 
     private void reload() {
         selection = null;
+        marked.clear();
         MenuLayout layout = service.layout(device);
         loading = true;
         mode.setValue(layout.getMode());
         columns.setValue(layout.getColumns());
+        rowHeight.setValue(layout.getRowHeight());
         loading = false;
         boolean custom = layout.getMode() == LayoutMode.CUSTOM;
         columns.setVisible(custom);
+        rowHeight.setVisible(custom);
+        copy.setVisible(custom);
+        updateUndo();
         generate.setVisible(custom);
         editor.setVisible(custom);
         if (custom) {
@@ -172,6 +226,13 @@ public class MenuLayoutView extends VerticalLayout {
     }
 
     private void render() {
+        boolean any = multi.getValue();
+        moveMarked.setVisible(any);
+        removeMarked.setVisible(any);
+        markedInfo.setVisible(any);
+        markedInfo.setText(marked.size() + " markiert");
+        moveMarked.setEnabled(!marked.isEmpty());
+        removeMarked.setEnabled(!marked.isEmpty());
         renderPath();
         renderGrid();
         renderPalette();
@@ -213,6 +274,14 @@ public class MenuLayoutView extends VerticalLayout {
         grid.removeAll();
         int cols = service.layout(device).getColumns();
         grid.getStyle().set("grid-template-columns", "repeat(" + cols + ", minmax(0, 1fr))");
+        if (preview.getValue()) {
+            grid.getStyle().set("gap", "0").set("width", device == DeviceType.PHONE ? "390px" : "960px")
+                    .set("max-width", "100%").set("grid-auto-rows", service.layout(device).getRowHeight() + "px");
+        } else {
+            grid.getStyle().set("gap", "4px").remove("width");
+            grid.getStyle().remove("max-width");
+            grid.getStyle().remove("grid-auto-rows");
+        }
         Map<Integer, SlotView> byPosition = service.slotViews(folderId).stream()
                 .collect(Collectors.toMap(SlotView::position, s -> s));
         int last = byPosition.keySet().stream().mapToInt(Integer::intValue).max().orElse(-1);
@@ -225,7 +294,8 @@ public class MenuLayoutView extends VerticalLayout {
 
     private Component cell(int position, SlotView slot) {
         Div cell = new Div();
-        cell.getStyle().set("min-height", "4rem").set("border-radius", "4px").set("box-sizing", "border-box")
+        boolean preview = this.preview.getValue();
+        cell.getStyle().set("min-height", preview ? "0" : "4rem").set("border-radius", preview ? "0" : "4px").set("box-sizing", "border-box")
                 .set("overflow", "hidden").set("position", "relative");
         if (slot == null) {
             cell.getStyle().set("border", "1px dashed var(--lumo-contrast-30pct)").set("cursor", "pointer")
@@ -246,6 +316,14 @@ public class MenuLayoutView extends VerticalLayout {
                 cell.getElement().setProperty("title", "Doppelklick öffnet den Ordner");
             } else {
                 label.setText(slot.name());
+                if (preview && slot.price() != null) {
+                    Div price = new Div(new Span(slot.price().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString()));
+                    price.getStyle().set("font-weight", "400").set("font-size", "var(--lumo-font-size-xs)");
+                    label.add(price);
+                }
+            }
+            if (preview) {
+                label.getStyle().set("overflow", "hidden").set("max-height", "100%");
             }
             cell.add(label);
             Button remove = new Button(VaadinIcon.CLOSE_SMALL.create(), e -> remove(slot));
@@ -264,7 +342,9 @@ public class MenuLayoutView extends VerticalLayout {
                 cell.add(enter);
             }
             cell.addClickListener(e -> tapCell(position, slot));
-            if ((SLOT + slot.slotId()).equals(selection)) {
+            if (marked.contains(slot.slotId())) {
+                cell.getStyle().set("outline", "4px solid #FFC107").set("outline-offset", "-4px");
+            } else if ((SLOT + slot.slotId()).equals(selection)) {
                 cell.getStyle().set("outline", "4px solid var(--lumo-primary-color)").set("outline-offset", "-4px");
             }
             DragSource.create(cell).setDragData(SLOT + slot.slotId());
@@ -294,6 +374,17 @@ public class MenuLayoutView extends VerticalLayout {
      * place is the target, otherwise an empty place creates a folder and an occupied one is picked.
      */
     private void tapCell(int position, SlotView slot) {
+        if (multi.getValue()) {
+            if (slot != null) {
+                if (!marked.remove(slot.slotId())) {
+                    marked.add(slot.slotId());
+                }
+                render();
+            } else if (!marked.isEmpty()) {
+                moveMarkedHere(position);
+            }
+            return;
+        }
         if (selection == null) {
             if (slot == null) {
                 createFolder(position);
@@ -471,9 +562,107 @@ public class MenuLayoutView extends VerticalLayout {
         return NEUTRAL;
     }
 
+    private void moveMarkedHere(Integer position) {
+        List<Long> ids = List.copyOf(marked);
+        int start = position != null ? position : 0;
+        run(() -> service.moveSlots(ids, folderId, start));
+        marked.clear();
+        render();
+    }
+
+    private void removeMarked() {
+        List<Long> ids = List.copyOf(marked);
+        ConfirmDialog confirm = new ConfirmDialog();
+        confirm.setHeader(ids.size() + " Plätze entfernen?");
+        confirm.setText("Ordner werden mit allem, was darin angeordnet ist, entfernt. Die Artikel selbst bleiben bestehen.");
+        confirm.setCancelable(true);
+        confirm.setConfirmText("Entfernen");
+        confirm.addConfirmListener(e -> {
+            run(() -> service.removeSlots(ids));
+            marked.clear();
+            render();
+        });
+        confirm.open();
+    }
+
+    private void confirmCopy() {
+        DeviceType other = device == DeviceType.PHONE ? DeviceType.TABLET : DeviceType.PHONE;
+        ConfirmDialog confirm = new ConfirmDialog();
+        confirm.setHeader("Anordnung von " + other.label() + " übernehmen?");
+        confirm.setText("Die Anordnung und die Spaltenzahl von «" + other.label() + "» ersetzen die Anordnung von «"
+                + device.label() + "». Die Kachelhöhe bleibt. Danach lässt sich alles anpassen; «Rückgängig» stellt den "
+                + "alten Stand wieder her.");
+        confirm.setCancelable(true);
+        confirm.setConfirmText("Übernehmen");
+        confirm.addConfirmListener(e -> {
+            run(() -> service.copyLayout(other, device));
+            reload();
+        });
+        confirm.open();
+    }
+
+    private Snapshot snapshot() {
+        MenuLayout layout = service.layout(device);
+        if (layout.getMode() != LayoutMode.CUSTOM) {
+            return null;
+        }
+        FolderSpec tree = service.tree(device);
+        if (tree == null) {
+            return null;
+        }
+        List<String> names = service.path(folderId).stream().map(MenuFolder::getName).toList();
+        return new Snapshot(tree, layout.getMode(), layout.getColumns(), names);
+    }
+
+    private void updateUndo() {
+        Deque<Snapshot> stack = undoStacks.get(device);
+        undo.setEnabled(stack != null && !stack.isEmpty());
+    }
+
+    private void undo() {
+        Deque<Snapshot> stack = undoStacks.get(device);
+        if (stack == null || stack.isEmpty()) {
+            return;
+        }
+        Snapshot before = stack.pop();
+        run(() -> service.replaceLayout(device, before.mode(), before.columns(), before.tree()), false);
+        long target = service.root(device).getId();
+        for (int i = 1; i < before.folderPath().size(); i++) {
+            String name = before.folderPath().get(i);
+            long current = target;
+            target = service.slotViews(current).stream()
+                    .filter(v -> v.folderId() != null && name.equals(v.name())).map(SlotView::folderId).findFirst()
+                    .orElse(current);
+            if (target == current) {
+                break;
+            }
+        }
+        loading = true;
+        columns.setValue(before.columns());
+        loading = false;
+        folderId = target;
+        marked.clear();
+        selection = null;
+        updateUndo();
+        render();
+    }
+
     private void run(Runnable action) {
+        run(action, true);
+    }
+
+    private void run(Runnable action, boolean remember) {
+        Snapshot before = remember ? snapshot() : null;
         try {
             action.run();
+            if (before != null) {
+                Deque<Snapshot> stack = undoStacks.computeIfAbsent(device, d -> new ArrayDeque<>());
+                stack.push(before);
+                while (stack.size() > UNDO_LIMIT) {
+                    stack.removeLast();
+                }
+                updateUndo();
+            }
         } catch (IllegalArgumentException e) {
             Notification.show(e.getMessage(), 4000, Notification.Position.MIDDLE);
         }

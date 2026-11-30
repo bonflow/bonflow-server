@@ -21,6 +21,8 @@ public class MenuLayoutService {
     static final int MIN_COLUMNS = 2;
     static final int MAX_COLUMNS = 8;
     /** Upper bound for a slot position, so a typo cannot create a huge grid. */
+    static final int MIN_ROW_HEIGHT = 40;
+    static final int MAX_ROW_HEIGHT = 140;
     static final int MAX_POSITION = 400;
     /** Name of the folder that collects articles nobody arranged yet (only in the app, never stored). */
     public static final String UNPLACED_FOLDER = "Nicht eingeordnet";
@@ -108,6 +110,30 @@ public class MenuLayoutService {
         slots.flush();
     }
 
+    @Transactional
+    public void setRowHeight(DeviceType deviceType, int rowHeight) {
+        if (rowHeight < MIN_ROW_HEIGHT || rowHeight > MAX_ROW_HEIGHT) {
+            throw new IllegalArgumentException("Kachelhöhe: " + MIN_ROW_HEIGHT + " bis " + MAX_ROW_HEIGHT);
+        }
+        layouts.findByDeviceType(deviceType).orElseThrow().setRowHeight(rowHeight);
+    }
+
+    /**
+     * Takes over the arrangement and the number of columns of another device type (which is then
+     * switched to the custom layout). The tile height of the target stays.
+     */
+    @Transactional
+    public void copyLayout(DeviceType from, DeviceType to) {
+        if (from == to) {
+            throw new IllegalArgumentException("Quelle und Ziel sind dasselbe Gerät.");
+        }
+        FolderSpec tree = tree(from);
+        if (tree == null) {
+            throw new IllegalArgumentException("Für " + from.label() + " gibt es noch keine Anordnung.");
+        }
+        replaceLayout(to, LayoutMode.CUSTOM, layout(from).getColumns(), tree);
+    }
+
     /** The top folder of the layout; created on first use. */
     @Transactional
     public MenuFolder root(DeviceType deviceType) {
@@ -130,7 +156,8 @@ public class MenuLayoutService {
      * A slot as the admin editor shows it. For an article {@code color} is its resolved colour; for a
      * folder {@code folderId}/{@code name} describe the subfolder.
      */
-    public record SlotView(long slotId, int position, Long articleId, Long folderId, String name, String color) {
+    public record SlotView(long slotId, int position, Long articleId, Long folderId, String name, String color,
+            java.math.BigDecimal price) {
     }
 
     @Transactional(readOnly = true)
@@ -138,11 +165,11 @@ public class MenuLayoutService {
         return slots.findAllByFolderOrderByPosition(folder(folderId)).stream().map(s -> {
             if (s.getChildFolder() != null) {
                 MenuFolder f = s.getChildFolder();
-                return new SlotView(s.getId(), s.getPosition(), null, f.getId(), f.getName(), f.getColor());
+                return new SlotView(s.getId(), s.getPosition(), null, f.getId(), f.getName(), f.getColor(), null);
             }
             Article a = s.getArticle();
             return new SlotView(s.getId(), s.getPosition(), a.getId(), null, a.getName(),
-                    a.getColor() != null ? a.getColor() : colorOf(a.getCategory()));
+                    a.getColor() != null ? a.getColor() : colorOf(a.getCategory()), a.getPrice());
         }).toList();
     }
 
@@ -229,6 +256,49 @@ public class MenuLayoutService {
             slot.setPosition(position);
         }
         slots.flush();
+    }
+
+    /**
+     * Moves several slots at once to the first free places of the target folder, starting at
+     * {@code startPosition}, in the order they have now (by folder, then position).
+     */
+    @Transactional
+    public void moveSlots(List<Long> slotIds, long targetFolderId, int startPosition) {
+        MenuFolder target = folder(targetFolderId);
+        List<MenuSlot> selected = slotIds.stream()
+                .map(id -> slots.findById(id).orElseThrow(() -> new IllegalArgumentException("Platz existiert nicht mehr.")))
+                .sorted(Comparator.comparing((MenuSlot s) -> s.getFolder().getId()).thenComparingInt(MenuSlot::getPosition))
+                .toList();
+        int position = Math.max(0, startPosition);
+        for (MenuSlot slot : selected) {
+            while (slots.findByFolderAndPosition(target, position).isPresent()
+                    && !slots.findByFolderAndPosition(target, position).get().equals(slot)) {
+                position++;
+            }
+            moveSlot(slot.getId(), targetFolderId, position);
+            position++;
+        }
+    }
+
+    /** Removes several slots; slots inside a folder that is removed with them are skipped. */
+    @Transactional
+    public void removeSlots(List<Long> slotIds) {
+        List<MenuSlot> selected = slotIds.stream().map(id -> slots.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Platz existiert nicht mehr."))).toList();
+        java.util.Set<Long> removedFolders = selected.stream().filter(s -> s.getChildFolder() != null)
+                .map(s -> s.getChildFolder().getId()).collect(Collectors.toSet());
+        for (MenuSlot slot : selected) {
+            boolean inside = false;
+            for (MenuFolder f = slot.getFolder(); f != null; f = f.getParent()) {
+                if (removedFolders.contains(f.getId())) {
+                    inside = true;
+                    break;
+                }
+            }
+            if (!inside) {
+                removeSlot(slot.getId());
+            }
+        }
     }
 
     /** Empties a slot; for a folder slot the folder and everything in it is removed. */
@@ -408,7 +478,7 @@ public class MenuLayoutService {
                 }
             }
             result.add(new MasterDataSnapshot.LayoutDto(layout.getDeviceType().name(), layout.getMode().name(),
-                    layout.getColumns(), root));
+                    layout.getColumns(), layout.getRowHeight(), root));
         }
         return result;
     }

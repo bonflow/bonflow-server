@@ -1,6 +1,14 @@
 package ch.bonflow.ui.admin;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.HasElement;
+import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.applayout.AppLayout;
+import com.vaadin.flow.router.AfterNavigationEvent;
+import com.vaadin.flow.router.AfterNavigationObserver;
 import com.vaadin.flow.component.applayout.DrawerToggle;
 import ch.bonflow.users.AdminUserService;
 import com.vaadin.flow.component.button.Button;
@@ -29,7 +37,15 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * needs its own annotation; the individual views narrow it down (e.g. accounts: ADMIN only).
  */
 @RolesAllowed({"ADMIN", "MANAGER"})
-public class AdminLayout extends AppLayout {
+public class AdminLayout extends AppLayout implements AfterNavigationObserver {
+
+    private record Entry(String label, Class<? extends Component> view, VaadinIcon icon) {
+    }
+
+    private record Group(SideNavItem item, List<Class<? extends Component>> views) {
+    }
+
+    private final List<Group> groups = new ArrayList<>();
 
     private final AdminUserService accounts;
 
@@ -52,24 +68,30 @@ public class AdminLayout extends AppLayout {
         addToNavbar(new DrawerToggle(), title, account);
 
         SideNav nav = new SideNav();
+        nav.addItem(new SideNavItem("Start", AdminHomeView.class, VaadinIcon.HOME.create()));
         nav.addItem(
-                new SideNavItem("Start", AdminHomeView.class, VaadinIcon.HOME.create()),
-                new SideNavItem("Bereiche", AreasView.class, VaadinIcon.LAYOUT.create()),
-                new SideNavItem("Tische", TablesView.class, VaadinIcon.TABLE.create()),
-                new SideNavItem("Drucker", PrintersView.class, VaadinIcon.PRINT.create()),
-                new SideNavItem("Stationen", StationsView.class, VaadinIcon.COG.create()),
-                new SideNavItem("Kategorien", CategoriesView.class, VaadinIcon.TAGS.create()),
-                new SideNavItem("Artikel", ArticlesView.class, VaadinIcon.CART.create()),
-                new SideNavItem("Zahlmittel", PaymentMethodsView.class, VaadinIcon.WALLET.create()),
-                new SideNavItem("Karte in der App", MenuLayoutView.class, VaadinIcon.GRID_BIG.create()),
-                new SideNavItem("Modifier", ModifierGroupsView.class, VaadinIcon.OPTIONS.create()),
-                new SideNavItem("Mitarbeitende", WaitersView.class, VaadinIcon.USERS.create()),
-                new SideNavItem("Konten", AccountsView.class, VaadinIcon.KEY.create()),
-                new SideNavItem("App verbinden", ConnectView.class, VaadinIcon.QRCODE.create()),
-                new SideNavItem("Einstellungen", SettingsView.class, VaadinIcon.SLIDERS.create()),
-                new SideNavItem("Bestellungen", OrdersView.class, VaadinIcon.LIST.create()),
-                new SideNavItem("Abrechnung", PaymentReportView.class, VaadinIcon.MONEY.create()),
-                new SideNavItem("Druck-Status", PrintStatusView.class, VaadinIcon.PRINT.create()));
+                group("Tagesgeschäft", VaadinIcon.CLOCK,
+                        entry("Bestellungen", OrdersView.class, VaadinIcon.LIST),
+                        entry("Abrechnung", PaymentReportView.class, VaadinIcon.MONEY),
+                        entry("Druck-Status", PrintStatusView.class, VaadinIcon.PRINT)),
+                group("Karte", VaadinIcon.CART,
+                        entry("Artikel", ArticlesView.class, VaadinIcon.CART),
+                        entry("Kategorien", CategoriesView.class, VaadinIcon.TAGS),
+                        entry("Modifier", ModifierGroupsView.class, VaadinIcon.OPTIONS),
+                        entry("Karte in der App", MenuLayoutView.class, VaadinIcon.GRID_BIG)),
+                group("Lokal", VaadinIcon.TABLE,
+                        entry("Bereiche", AreasView.class, VaadinIcon.LAYOUT),
+                        entry("Tische", TablesView.class, VaadinIcon.TABLE)),
+                group("Küche und Bar", VaadinIcon.PRINT,
+                        entry("Drucker", PrintersView.class, VaadinIcon.PRINT),
+                        entry("Stationen", StationsView.class, VaadinIcon.COG)),
+                group("Personal", VaadinIcon.USERS,
+                        entry("Mitarbeitende", WaitersView.class, VaadinIcon.USERS),
+                        entry("Konten", AccountsView.class, VaadinIcon.KEY)),
+                group("System", VaadinIcon.SLIDERS,
+                        entry("Einstellungen", SettingsView.class, VaadinIcon.SLIDERS),
+                        entry("Zahlmittel", PaymentMethodsView.class, VaadinIcon.WALLET),
+                        entry("App verbinden", ConnectView.class, VaadinIcon.QRCODE)));
 
         // Build info only exists in a Maven build; a plain IDE run shows "dev".
         BuildProperties props = build.getIfAvailable();
@@ -90,6 +112,37 @@ public class AdminLayout extends AppLayout {
         drawer.setHeightFull();
         drawer.setFlexGrow(1, nav);
         addToDrawer(drawer);
+    }
+
+    private static Entry entry(String label, Class<? extends Component> view, VaadinIcon icon) {
+        return new Entry(label, view, icon);
+    }
+
+    /** A folder of the navigation: collapsed until one of its pages is open. */
+    private SideNavItem group(String label, VaadinIcon icon, Entry... entries) {
+        SideNavItem folder = new SideNavItem(label);
+        folder.setPrefixComponent(icon.create());
+        List<Class<? extends Component>> views = new ArrayList<>();
+        for (Entry e : entries) {
+            folder.addItem(new SideNavItem(e.label(), e.view(), e.icon().create()));
+            views.add(e.view());
+        }
+        groups.add(new Group(folder, views));
+        return folder;
+    }
+
+    @Override
+    public void afterNavigation(AfterNavigationEvent event) {
+        List<HasElement> chain = UI.getCurrent().getInternals().getActiveRouterTargetsChain();
+        if (chain.isEmpty()) {
+            return;
+        }
+        Class<?> view = chain.get(0).getClass();
+        for (Group g : groups) {
+            if (g.views().contains(view)) {
+                g.item().setExpanded(true);
+            }
+        }
     }
 
     private static Anchor link(String text, String href, VaadinIcon icon) {

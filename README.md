@@ -1,5 +1,14 @@
 # bonflow-server
 
+[![CI](https://github.com/bonflow/bonflow-server/actions/workflows/ci.yml/badge.svg)](https://github.com/bonflow/bonflow-server/actions/workflows/ci.yml)
+[![Release](https://github.com/bonflow/bonflow-server/actions/workflows/release.yml/badge.svg)](https://github.com/bonflow/bonflow-server/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/bonflow/bonflow-server?display_name=tag&sort=semver)](https://github.com/bonflow/bonflow-server/releases/latest)
+![Java 25](https://img.shields.io/badge/Java-25-orange?logo=openjdk&logoColor=white)
+![Spring Boot 4.1](https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F?logo=springboot&logoColor=white)
+![Vaadin 25](https://img.shields.io/badge/Vaadin-25-00B4F0?logo=vaadin&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
+[![Website](https://img.shields.io/badge/web-bonflow.ch-blue)](https://bonflow.ch)
+
 **[BonFlow](https://bonflow.ch)**: self-hosted ordering system for restaurants and venues. More at
 [bonflow.ch](https://bonflow.ch).
 

@@ -29,6 +29,8 @@ class MasterDataTransferTests {
     EntityManager em;
 
     @Autowired
+    MasterDataService masterData;
+    @Autowired
     MasterDataTransferService transfer;
     @Autowired
     AreaRepository areas;
@@ -101,6 +103,33 @@ class MasterDataTransferTests {
         String bad = new String(file, StandardCharsets.UTF_8).replace("#1E88E5", "blau");
         assertThatThrownBy(() -> transfer.importData(transfer.parse(bad.getBytes(StandardCharsets.UTF_8)), ALL))
                 .isInstanceOf(InvalidTransferException.class);
+    }
+
+    @Test
+    void articleColorSurvivesExportImportAndFallsBackToTheCategoryInTheSnapshot() {
+        Fixture fixture = createData();
+        categories.findById(fixture.child().getId()).orElseThrow().setColor("#E53935");
+        Article article = articles.findById(fixture.article().getId()).orElseThrow();
+        article.setColor("#43a047");
+        em.flush();
+        byte[] file = transfer.export(ALL);
+        assertThat(new String(file, StandardCharsets.UTF_8)).contains("#43A047");
+
+        article.setColor(null);
+        flushAndClear();
+        transfer.importData(transfer.parse(file), ALL);
+        flushAndClear();
+        Article reloaded = articles.findById(fixture.article().getId()).orElseThrow();
+        assertThat(reloaded.getColor()).isEqualTo("#43A047");
+        assertThat(masterData.snapshot().articles())
+                .filteredOn(a -> a.id() == reloaded.getId()).extracting(MasterDataSnapshot.ArticleDto::color)
+                .containsExactly("#43A047");
+
+        reloaded.setColor(null);
+        flushAndClear();
+        assertThat(masterData.snapshot().articles())
+                .filteredOn(a -> a.id() == reloaded.getId()).extracting(MasterDataSnapshot.ArticleDto::color)
+                .containsExactly("#E53935");
     }
 
     @Test

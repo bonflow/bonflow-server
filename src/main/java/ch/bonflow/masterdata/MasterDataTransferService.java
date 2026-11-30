@@ -13,7 +13,10 @@ import java.util.Set;
 import ch.bonflow.masterdata.MasterDataDocument.AreaEntry;
 import ch.bonflow.masterdata.MasterDataDocument.ArticleEntry;
 import ch.bonflow.masterdata.MasterDataDocument.CategoryEntry;
+import ch.bonflow.masterdata.MasterDataDocument.FolderEntry;
+import ch.bonflow.masterdata.MasterDataDocument.LayoutEntry;
 import ch.bonflow.masterdata.MasterDataDocument.ModifierGroupEntry;
+import ch.bonflow.masterdata.MasterDataDocument.SlotEntry;
 import ch.bonflow.masterdata.MasterDataDocument.PaymentMethodEntry;
 import ch.bonflow.masterdata.MasterDataDocument.PrinterEntry;
 import ch.bonflow.masterdata.MasterDataDocument.StationEntry;
@@ -45,13 +48,14 @@ public class MasterDataTransferService {
     private final ArticleCategoryRepository categoryRepository;
     private final ArticleRepository articleRepository;
     private final PaymentMethodRepository paymentMethodRepository;
+    private final MenuLayoutService menuLayouts;
     private final JsonMapper json;
 
     MasterDataTransferService(AreaRepository areaRepository, DiningTableRepository tableRepository,
             PrinterRepository printerRepository, StationRepository stationRepository,
             ModifierGroupRepository groupRepository, ArticleCategoryRepository categoryRepository,
             ArticleRepository articleRepository, PaymentMethodRepository paymentMethodRepository,
-            JsonMapper json) {
+            MenuLayoutService menuLayouts, JsonMapper json) {
         this.areaRepository = areaRepository;
         this.tableRepository = tableRepository;
         this.printerRepository = printerRepository;
@@ -60,6 +64,7 @@ public class MasterDataTransferService {
         this.categoryRepository = categoryRepository;
         this.articleRepository = articleRepository;
         this.paymentMethodRepository = paymentMethodRepository;
+        this.menuLayouts = menuLayouts;
         this.json = json;
     }
 
@@ -76,7 +81,8 @@ public class MasterDataTransferService {
                 sections.contains(TransferSection.MODIFIER_GROUPS) ? exportGroups() : null,
                 sections.contains(TransferSection.CATEGORIES) ? exportCategories() : null,
                 sections.contains(TransferSection.ARTICLES) ? exportArticles() : null,
-                sections.contains(TransferSection.PAYMENT_METHODS) ? exportPaymentMethods() : null);
+                sections.contains(TransferSection.PAYMENT_METHODS) ? exportPaymentMethods() : null,
+                sections.contains(TransferSection.LAYOUTS) ? exportLayouts() : null);
         return json.writerWithDefaultPrettyPrinter().writeValueAsBytes(document);
     }
 
@@ -115,6 +121,27 @@ public class MasterDataTransferService {
                 .map(c -> new CategoryEntry(pathOf(c), c.getSortOrder(),
                         c.getDefaultStation() == null ? null : c.getDefaultStation().getName(), c.getColor()))
                 .toList();
+    }
+
+    private List<LayoutEntry> exportLayouts() {
+        List<LayoutEntry> entries = new ArrayList<>();
+        for (DeviceType type : DeviceType.values()) {
+            MenuLayout layout = menuLayouts.layout(type);
+            entries.add(new LayoutEntry(type.name(), layout.getMode().name(), layout.getColumns(),
+                    folderEntry(menuLayouts.tree(type))));
+        }
+        return entries;
+    }
+
+    private static FolderEntry folderEntry(MenuLayoutService.FolderSpec spec) {
+        if (spec == null) {
+            return null;
+        }
+        return new FolderEntry(spec.name(), spec.color(), spec.slots().stream()
+                .map(s -> s.folder() != null
+                        ? new SlotEntry(s.position(), null, null, folderEntry(s.folder()))
+                        : new SlotEntry(s.position(), pathOf(s.article().getCategory()), s.article().getName(), null))
+                .toList());
     }
 
     private List<PaymentMethodEntry> exportPaymentMethods() {
@@ -196,6 +223,9 @@ public class MasterDataTransferService {
         if (document.paymentMethods() != null) {
             sections.add(TransferSection.PAYMENT_METHODS);
         }
+        if (document.layouts() != null) {
+            sections.add(TransferSection.LAYOUTS);
+        }
         return sections;
     }
 
@@ -218,6 +248,7 @@ public class MasterDataTransferService {
         run(counts, sections, TransferSection.CATEGORIES, document.categories(), importer::categories);
         run(counts, sections, TransferSection.ARTICLES, document.articles(), importer::articles);
         run(counts, sections, TransferSection.PAYMENT_METHODS, document.paymentMethods(), importer::paymentMethods);
+        run(counts, sections, TransferSection.LAYOUTS, document.layouts(), importer::layouts);
         return new ImportResult(counts);
     }
 
@@ -302,6 +333,58 @@ public class MasterDataTransferService {
                 }
             }
             return new ImportResult.Counts(created, updated);
+        }
+
+        /** Each entry replaces the arrangement of its device type, so everything counts as updated. */
+        ImportResult.Counts layouts(List<LayoutEntry> entries) {
+            int updated = 0;
+            for (LayoutEntry entry : entries) {
+                DeviceType type;
+                LayoutMode mode;
+                try {
+                    type = DeviceType.valueOf(required(entry.deviceType(), "Anordnung: Gerätetyp"));
+                    mode = entry.mode() == null ? LayoutMode.ALPHABETICAL : LayoutMode.valueOf(entry.mode());
+                } catch (IllegalArgumentException e) {
+                    throw new InvalidTransferException("Anordnung: unbekannter Gerätetyp oder Modus ("
+                            + entry.deviceType() + ", " + entry.mode() + ").");
+                }
+                int columns = entry.columns() == null ? menuLayouts.layout(type).getColumns() : entry.columns();
+                try {
+                    menuLayouts.replaceLayout(type, mode, columns, spec(entry.root(), type.label()));
+                } catch (IllegalArgumentException e) {
+                    throw new InvalidTransferException("Anordnung " + type.label() + ": " + e.getMessage());
+                }
+                updated++;
+            }
+            return new ImportResult.Counts(0, updated);
+        }
+
+        private MenuLayoutService.FolderSpec spec(FolderEntry entry, String context) {
+            if (entry == null) {
+                return null;
+            }
+            List<MenuLayoutService.SlotSpec> slots = new ArrayList<>();
+            java.util.Set<Integer> used = new java.util.HashSet<>();
+            for (SlotEntry slot : entry.slots() == null ? List.<SlotEntry>of() : entry.slots()) {
+                if (slot.position() == null || !used.add(slot.position())) {
+                    throw new InvalidTransferException("Anordnung " + context + ", Ordner '" + entry.name()
+                            + "': Platz fehlt oder doppelt.");
+                }
+                if (slot.folder() != null) {
+                    slots.add(new MenuLayoutService.SlotSpec(slot.position(), null, spec(slot.folder(), context)));
+                } else {
+                    Article article = slot.category() == null || slot.article() == null ? null
+                            : articles.get(articleKey(slot.category(), slot.article()));
+                    if (article == null) {
+                        throw missing("Artikel", slot.article() + " (" + String.join(" > ",
+                                slot.category() == null ? List.<String>of() : slot.category()) + ")",
+                                "Anordnung " + context);
+                    }
+                    slots.add(new MenuLayoutService.SlotSpec(slot.position(), article, null));
+                }
+            }
+            return new MenuLayoutService.FolderSpec(required(entry.name(), "Anordnung: Ordnername"),
+                    color(entry.color(), "Ordner " + entry.name()), slots);
         }
 
         ImportResult.Counts paymentMethods(List<PaymentMethodEntry> entries) {

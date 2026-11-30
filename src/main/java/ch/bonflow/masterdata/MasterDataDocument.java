@@ -20,7 +20,8 @@ public record MasterDataDocument(
         List<ModifierGroupEntry> modifierGroups,
         List<CategoryEntry> categories,
         List<ArticleEntry> articles,
-        List<PaymentMethodEntry> paymentMethods) {
+        List<PaymentMethodEntry> paymentMethods,
+        List<LayoutEntry> layouts) {
 
     public record AreaEntry(String name, String color) {
     }
@@ -44,6 +45,20 @@ public record MasterDataDocument(
 
     /** @param cash the built-in cash method ("Bar"); the app asks for the amount handed over */
     public record PaymentMethodEntry(String name, Boolean cash, Integer sortOrder, Boolean active) {
+    }
+
+    /**
+     * Arrangement of the menu for one device type ({@code PHONE}, {@code TABLET}). Importing it
+     * replaces the arrangement of that device type; articles are found by category path and name.
+     */
+    public record LayoutEntry(String deviceType, String mode, Integer columns, FolderEntry root) {
+    }
+
+    public record FolderEntry(String name, String color, List<SlotEntry> slots) {
+    }
+
+    /** Either {@code article} (with its {@code category} path) or {@code folder} is set. */
+    public record SlotEntry(Integer position, List<String> category, String article, FolderEntry folder) {
     }
 
     /** @param category path of the category, see {@link CategoryEntry} */

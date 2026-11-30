@@ -272,6 +272,71 @@ public class MenuLayoutService {
         return null;
     }
 
+    /** A folder with its content, detached from the database (used by export and import). */
+    public record FolderSpec(String name, String color, List<SlotSpec> slots) {
+    }
+
+    /** Exactly one of {@code article} and {@code folder} is set. */
+    public record SlotSpec(int position, Article article, FolderSpec folder) {
+    }
+
+    /** The whole tree of a layout, or null if no folder exists yet. */
+    @Transactional(readOnly = true)
+    public FolderSpec tree(DeviceType deviceType) {
+        MenuLayout layout = layout(deviceType);
+        var root = folders.findByLayoutAndParentIsNull(layout);
+        if (root.isEmpty()) {
+            return null;
+        }
+        Map<Long, List<MenuSlot>> slotsOf = slots.findAllByLayout(layout).stream()
+                .collect(Collectors.groupingBy(s -> s.getFolder().getId()));
+        return spec(root.get(), slotsOf);
+    }
+
+    private FolderSpec spec(MenuFolder folder, Map<Long, List<MenuSlot>> slotsOf) {
+        List<SlotSpec> specs = slotsOf.getOrDefault(folder.getId(), List.of()).stream()
+                .sorted(Comparator.comparingInt(MenuSlot::getPosition))
+                .map(s -> s.getChildFolder() != null
+                        ? new SlotSpec(s.getPosition(), null, spec(s.getChildFolder(), slotsOf))
+                        : new SlotSpec(s.getPosition(), s.getArticle(), null))
+                .toList();
+        return new FolderSpec(folder.getName(), folder.getColor(), specs);
+    }
+
+    /**
+     * Replaces mode, columns and (if {@code root} is given) the whole arrangement of a device type.
+     * Without a root the existing folders are kept.
+     */
+    @Transactional
+    public void replaceLayout(DeviceType deviceType, LayoutMode mode, int columns, FolderSpec root) {
+        setColumns(deviceType, columns);
+        layouts.findByDeviceType(deviceType).orElseThrow().setMode(mode);
+        if (root == null) {
+            return;
+        }
+        MenuFolder top = root(deviceType);
+        for (MenuSlot slot : slots.findAllByFolderOrderByPosition(top)) {
+            removeSlot(slot.getId());
+        }
+        top.setName(root.name());
+        top.setColor(root.color());
+        build(top, root);
+    }
+
+    private void build(MenuFolder folder, FolderSpec spec) {
+        for (SlotSpec slot : spec.slots()) {
+            checkPosition(slot.position());
+            if (slot.folder() != null) {
+                MenuFolder created = folders.save(new MenuFolder(folder.getLayout(), folder, slot.folder().name(),
+                        slot.folder().color()));
+                slots.save(new MenuSlot(folder, slot.position(), null, created));
+                build(created, slot.folder());
+            } else {
+                slots.save(new MenuSlot(folder, slot.position(), slot.article(), null));
+            }
+        }
+    }
+
     /** The layouts as the app receives them; a folder tree only for custom layouts. */
     @Transactional(readOnly = true)
     public List<MasterDataSnapshot.LayoutDto> snapshot() {

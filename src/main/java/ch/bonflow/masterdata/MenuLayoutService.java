@@ -78,6 +78,26 @@ public class MenuLayoutService {
         return slots.findAllByFolderOrderByPosition(folder(folderId));
     }
 
+    /**
+     * A slot as the admin editor shows it. For an article {@code color} is its resolved colour; for a
+     * folder {@code folderId}/{@code name} describe the subfolder.
+     */
+    public record SlotView(long slotId, int position, Long articleId, Long folderId, String name, String color) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<SlotView> slotViews(long folderId) {
+        return slots.findAllByFolderOrderByPosition(folder(folderId)).stream().map(s -> {
+            if (s.getChildFolder() != null) {
+                MenuFolder f = s.getChildFolder();
+                return new SlotView(s.getId(), s.getPosition(), null, f.getId(), f.getName(), f.getColor());
+            }
+            Article a = s.getArticle();
+            return new SlotView(s.getId(), s.getPosition(), a.getId(), null, a.getName(),
+                    a.getColor() != null ? a.getColor() : colorOf(a.getCategory()));
+        }).toList();
+    }
+
     /** Folders from the root down to the given one. */
     @Transactional(readOnly = true)
     public List<MenuFolder> path(long folderId) {
@@ -243,7 +263,7 @@ public class MenuLayoutService {
                         .anyMatch(c -> hasArticles(c, children, byCategory));
     }
 
-    private static String colorOf(ArticleCategory category) {
+    static String colorOf(ArticleCategory category) {
         for (ArticleCategory c = category; c != null; c = c.getParent()) {
             if (c.getColor() != null) {
                 return c.getColor();

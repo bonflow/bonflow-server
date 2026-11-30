@@ -22,6 +22,8 @@ public class MenuLayoutService {
     static final int MAX_COLUMNS = 8;
     /** Upper bound for a slot position, so a typo cannot create a huge grid. */
     static final int MAX_POSITION = 400;
+    /** Name of the folder that collects articles nobody arranged yet (only in the app, never stored). */
+    public static final String UNPLACED_FOLDER = "Nicht eingeordnet";
 
     private final MenuLayoutRepository layouts;
     private final MenuFolderRepository folders;
@@ -57,7 +59,53 @@ public class MenuLayoutService {
         if (columns < MIN_COLUMNS || columns > MAX_COLUMNS) {
             throw new IllegalArgumentException("Spalten: " + MIN_COLUMNS + " bis " + MAX_COLUMNS);
         }
-        layouts.findByDeviceType(deviceType).orElseThrow().setColumns(columns);
+        MenuLayout layout = layouts.findByDeviceType(deviceType).orElseThrow();
+        int old = layout.getColumns();
+        layout.setColumns(columns);
+        if (old != columns) {
+            reflow(layout, old, columns);
+        }
+    }
+
+    /**
+     * Keeps every slot at its row and column when the number of columns changes. Slots whose column
+     * no longer exists move, in reading order, to the first free places below the last row.
+     */
+    private void reflow(MenuLayout layout, int oldColumns, int newColumns) {
+        Map<Long, List<MenuSlot>> byFolder = slots.findAllByLayout(layout).stream()
+                .collect(Collectors.groupingBy(s -> s.getFolder().getId()));
+        Map<MenuSlot, Integer> target = new java.util.LinkedHashMap<>();
+        for (List<MenuSlot> inFolder : byFolder.values()) {
+            List<MenuSlot> sorted = inFolder.stream().sorted(Comparator.comparingInt(MenuSlot::getPosition)).toList();
+            java.util.Set<Integer> taken = new java.util.HashSet<>();
+            List<MenuSlot> overflow = new ArrayList<>();
+            int lastRow = 0;
+            for (MenuSlot slot : sorted) {
+                int row = slot.getPosition() / oldColumns;
+                int column = slot.getPosition() % oldColumns;
+                lastRow = Math.max(lastRow, row);
+                if (column < newColumns) {
+                    int position = row * newColumns + column;
+                    target.put(slot, position);
+                    taken.add(position);
+                } else {
+                    overflow.add(slot);
+                }
+            }
+            int next = (lastRow + 1) * newColumns;
+            for (MenuSlot slot : overflow) {
+                while (taken.contains(next)) {
+                    next++;
+                }
+                target.put(slot, next);
+                taken.add(next++);
+            }
+        }
+        // two steps, so that the unique (folder, position) is never violated half way
+        target.keySet().forEach(s -> s.setPosition(s.getPosition() + 1_000_000));
+        slots.flush();
+        target.forEach(MenuSlot::setPosition);
+        slots.flush();
     }
 
     /** The top folder of the layout; created on first use. */
@@ -116,6 +164,13 @@ public class MenuLayoutService {
                 .collect(Collectors.toSet());
         return articles.findAll().stream().filter(Article::isActive).filter(a -> !placed.contains(a.getId()))
                 .sorted(Comparator.comparing(Article::getName)).toList();
+    }
+
+    /** How often each active article is placed in the layout (articles without a slot are missing). */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> placementCounts(DeviceType deviceType) {
+        return slots.findAllByLayout(layout(deviceType)).stream().filter(s -> s.getArticle() != null)
+                .collect(Collectors.groupingBy(s -> s.getArticle().getId(), Collectors.counting()));
     }
 
     /** Puts an article into a free slot; an article already in that slot is replaced. */
@@ -349,13 +404,37 @@ public class MenuLayoutService {
                 if (rootFolder.isPresent()) {
                     Map<Long, List<MenuSlot>> slotsOf = slots.findAllByLayout(layout).stream()
                             .collect(Collectors.groupingBy(s -> s.getFolder().getId()));
-                    root = folderDto(rootFolder.get(), slotsOf);
+                    root = withUnplaced(folderDto(rootFolder.get(), slotsOf), layout);
                 }
             }
             result.add(new MasterDataSnapshot.LayoutDto(layout.getDeviceType().name(), layout.getMode().name(),
                     layout.getColumns(), root));
         }
         return result;
+    }
+
+    /**
+     * Articles that are in no folder would be invisible in the app, so they are collected in an extra
+     * folder at the start of a new row below the last slot of the root.
+     */
+    private MasterDataSnapshot.FolderDto withUnplaced(MasterDataSnapshot.FolderDto root, MenuLayout layout) {
+        var placed = slots.findAllByLayout(layout).stream().filter(s -> s.getArticle() != null)
+                .map(s -> s.getArticle().getId()).collect(Collectors.toSet());
+        List<MasterDataSnapshot.SlotDto> loose = new ArrayList<>();
+        int position = 0;
+        for (Article article : articles.findAll().stream().filter(Article::isActive)
+                .filter(a -> !placed.contains(a.getId())).sorted(Comparator.comparing(Article::getName)).toList()) {
+            loose.add(new MasterDataSnapshot.SlotDto(position++, article.getId(), null));
+        }
+        if (loose.isEmpty()) {
+            return root;
+        }
+        int last = root.slots().stream().mapToInt(MasterDataSnapshot.SlotDto::position).max().orElse(-1);
+        int at = last < 0 ? 0 : (last / layout.getColumns() + 1) * layout.getColumns();
+        List<MasterDataSnapshot.SlotDto> all = new ArrayList<>(root.slots());
+        all.add(new MasterDataSnapshot.SlotDto(at, null,
+                new MasterDataSnapshot.FolderDto(-layout.getId(), UNPLACED_FOLDER, null, loose)));
+        return new MasterDataSnapshot.FolderDto(root.id(), root.name(), root.color(), all);
     }
 
     private MasterDataSnapshot.FolderDto folderDto(MenuFolder folder, Map<Long, List<MenuSlot>> slotsOf) {

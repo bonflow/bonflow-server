@@ -66,7 +66,10 @@ class MenuLayoutTests {
 
         var phone = masterData.snapshot().layouts().get(0);
         assertThat(phone.mode()).isEqualTo("CUSTOM");
-        assertThat(phone.root().slots()).extracting(MasterDataSnapshot.SlotDto::position).containsExactly(0, 2, 4);
+        // the last one is the app-only folder with the articles nobody arranged (new row after slot 4)
+        assertThat(phone.root().slots()).extracting(MasterDataSnapshot.SlotDto::position)
+                .containsExactly(0, 2, 4, 6);
+        assertThat(phone.root().slots().get(3).folder().name()).isEqualTo(MenuLayoutService.UNPLACED_FOLDER);
         assertThat(phone.root().slots().get(0).articleId()).isEqualTo(cola);
         assertThat(phone.root().slots().get(1).folder().name()).isEqualTo("Warm");
         assertThat(phone.root().slots().get(1).folder().color()).isEqualTo("#E53935");
@@ -148,7 +151,8 @@ class MenuLayoutTests {
         flush();
 
         assertThat(masterData.snapshot().layouts().get(0).root().slots())
-                .extracting(MasterDataSnapshot.SlotDto::articleId).containsExactly(beer);
+                .extracting(MasterDataSnapshot.SlotDto::articleId).filteredOn(java.util.Objects::nonNull)
+                .containsExactly(beer);
         layouts.setColumns(DeviceType.PHONE, 4);
         assertThat(layouts.layout(DeviceType.PHONE).getColumns()).isEqualTo(4);
         assertThatThrownBy(() -> layouts.setColumns(DeviceType.PHONE, 1)).isInstanceOf(IllegalArgumentException.class);
@@ -175,6 +179,63 @@ class MenuLayoutTests {
         layouts.generateFromCategories(DeviceType.TABLET);
         flush();
         assertThat(masterData.snapshot().layouts().get(1).root().slots()).hasSize(2);
+    }
+
+    @Test
+    void articlesNobodyArrangedAreCollectedInAnAppOnlyFolder() {
+        layouts.setMode(DeviceType.PHONE, LayoutMode.CUSTOM);
+        MenuFolder root = layouts.root(DeviceType.PHONE);
+        layouts.placeArticle(root.getId(), 0, cola);
+        flush();
+
+        var snapshotRoot = masterData.snapshot().layouts().get(0).root();
+
+        var unplaced = snapshotRoot.slots().get(1);
+        assertThat(unplaced.position()).isEqualTo(3); // start of the next row (3 columns)
+        assertThat(unplaced.folder().name()).isEqualTo("Nicht eingeordnet");
+        assertThat(unplaced.folder().id()).isNegative();
+        assertThat(unplaced.folder().slots()).extracting(MasterDataSnapshot.SlotDto::articleId)
+                .doesNotContain(cola).contains(beer, coffee);
+        assertThat(unplaced.folder().slots().get(0).articleId()).isEqualTo(articleId("Apfelschorle 3 dl"));
+        // nothing is stored for it
+        assertThat(layouts.slots(root.getId())).hasSize(1);
+    }
+
+    @Test
+    void changingTheColumnsKeepsRowsAndColumnsAndMovesTheRest() {
+        layouts.setMode(DeviceType.PHONE, LayoutMode.CUSTOM);
+        MenuFolder root = layouts.root(DeviceType.PHONE); // 3 columns
+        layouts.placeArticle(root.getId(), 0, cola);   // row 0, column 0
+        layouts.placeArticle(root.getId(), 4, coffee); // row 1, column 1
+        layouts.placeArticle(root.getId(), 5, beer);   // row 1, column 2
+        flush();
+
+        layouts.setColumns(DeviceType.PHONE, 2); // column 2 does not exist any more
+        flush();
+        assertThat(positions(root.getId())).containsEntry(cola, 0).containsEntry(coffee, 3).containsEntry(beer, 4);
+
+        layouts.setColumns(DeviceType.PHONE, 5);
+        flush();
+        assertThat(positions(root.getId())).containsEntry(cola, 0).containsEntry(coffee, 6).containsEntry(beer, 10);
+    }
+
+    @Test
+    void placementCountsShowArticlesArrangedMoreThanOnce() {
+        layouts.setMode(DeviceType.PHONE, LayoutMode.CUSTOM);
+        MenuFolder root = layouts.root(DeviceType.PHONE);
+        MenuFolder sub = layouts.createFolder(root.getId(), 1, "Sub", null);
+        layouts.placeArticle(root.getId(), 0, cola);
+        layouts.placeArticle(sub.getId(), 0, cola);
+        layouts.placeArticle(sub.getId(), 1, beer);
+        flush();
+
+        assertThat(layouts.placementCounts(DeviceType.PHONE)).containsEntry(cola, 2L).containsEntry(beer, 1L)
+                .doesNotContainKey(coffee);
+    }
+
+    private java.util.Map<Long, Integer> positions(long folderId) {
+        return layouts.slots(folderId).stream()
+                .collect(java.util.stream.Collectors.toMap(s -> s.getArticle().getId(), MenuSlot::getPosition));
     }
 
     private long articleId(String name) {

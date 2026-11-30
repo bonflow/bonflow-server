@@ -14,5 +14,11 @@ import jakarta.validation.constraints.Size;
  */
 public record AddItems(
         @NotNull Integer submissionNo,
-        @NotEmpty @Size(max = 100) List<@Valid @NotNull NewItem> items) {
+        @NotEmpty @Size(max = 100) List<@Valid @NotNull NewItem> items,
+        @Valid PaymentInfo payment) {
+
+    /** Without payment. */
+    public AddItems(Integer submissionNo, List<NewItem> items) {
+        this(submissionNo, items, null);
+    }
 }

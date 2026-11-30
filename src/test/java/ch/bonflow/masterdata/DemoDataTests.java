@@ -39,6 +39,11 @@ class DemoDataTests {
                 .contains(org.assertj.core.groups.Tuple.tuple("Buffet", "10.2.1.99"),
                         org.assertj.core.groups.Tuple.tuple("Küche", "10.2.1.98"));
         assertThat(stations.findAll()).extracting(Station::getName).contains("Buffet", "Küche");
+
+        assertThat(snapshot.paymentMethods()).extracting(MasterDataSnapshot.PaymentMethodDto::name,
+                MasterDataSnapshot.PaymentMethodDto::cash)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Bar", true),
+                        org.assertj.core.groups.Tuple.tuple("Twint", false));
     }
 
     @Test

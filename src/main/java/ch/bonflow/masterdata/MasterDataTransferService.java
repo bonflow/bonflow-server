@@ -14,6 +14,7 @@ import ch.bonflow.masterdata.MasterDataDocument.AreaEntry;
 import ch.bonflow.masterdata.MasterDataDocument.ArticleEntry;
 import ch.bonflow.masterdata.MasterDataDocument.CategoryEntry;
 import ch.bonflow.masterdata.MasterDataDocument.ModifierGroupEntry;
+import ch.bonflow.masterdata.MasterDataDocument.PaymentMethodEntry;
 import ch.bonflow.masterdata.MasterDataDocument.PrinterEntry;
 import ch.bonflow.masterdata.MasterDataDocument.StationEntry;
 import ch.bonflow.masterdata.MasterDataDocument.TableEntry;
@@ -43,12 +44,14 @@ public class MasterDataTransferService {
     private final ModifierGroupRepository groupRepository;
     private final ArticleCategoryRepository categoryRepository;
     private final ArticleRepository articleRepository;
+    private final PaymentMethodRepository paymentMethodRepository;
     private final JsonMapper json;
 
     MasterDataTransferService(AreaRepository areaRepository, DiningTableRepository tableRepository,
             PrinterRepository printerRepository, StationRepository stationRepository,
             ModifierGroupRepository groupRepository, ArticleCategoryRepository categoryRepository,
-            ArticleRepository articleRepository, JsonMapper json) {
+            ArticleRepository articleRepository, PaymentMethodRepository paymentMethodRepository,
+            JsonMapper json) {
         this.areaRepository = areaRepository;
         this.tableRepository = tableRepository;
         this.printerRepository = printerRepository;
@@ -56,6 +59,7 @@ public class MasterDataTransferService {
         this.groupRepository = groupRepository;
         this.categoryRepository = categoryRepository;
         this.articleRepository = articleRepository;
+        this.paymentMethodRepository = paymentMethodRepository;
         this.json = json;
     }
 
@@ -71,7 +75,8 @@ public class MasterDataTransferService {
                 sections.contains(TransferSection.STATIONS) ? exportStations() : null,
                 sections.contains(TransferSection.MODIFIER_GROUPS) ? exportGroups() : null,
                 sections.contains(TransferSection.CATEGORIES) ? exportCategories() : null,
-                sections.contains(TransferSection.ARTICLES) ? exportArticles() : null);
+                sections.contains(TransferSection.ARTICLES) ? exportArticles() : null,
+                sections.contains(TransferSection.PAYMENT_METHODS) ? exportPaymentMethods() : null);
         return json.writerWithDefaultPrettyPrinter().writeValueAsBytes(document);
     }
 
@@ -109,6 +114,12 @@ public class MasterDataTransferService {
                 .sorted(Comparator.comparing((ArticleCategory c) -> String.join("\u0000", pathOf(c))))
                 .map(c -> new CategoryEntry(pathOf(c), c.getSortOrder(),
                         c.getDefaultStation() == null ? null : c.getDefaultStation().getName(), c.getColor()))
+                .toList();
+    }
+
+    private List<PaymentMethodEntry> exportPaymentMethods() {
+        return paymentMethodRepository.findAllByOrderBySortOrderAscNameAsc().stream()
+                .map(m -> new PaymentMethodEntry(m.getName(), m.isCash(), m.getSortOrder(), m.isActive()))
                 .toList();
     }
 
@@ -182,6 +193,9 @@ public class MasterDataTransferService {
         if (document.articles() != null) {
             sections.add(TransferSection.ARTICLES);
         }
+        if (document.paymentMethods() != null) {
+            sections.add(TransferSection.PAYMENT_METHODS);
+        }
         return sections;
     }
 
@@ -203,6 +217,7 @@ public class MasterDataTransferService {
         run(counts, sections, TransferSection.MODIFIER_GROUPS, document.modifierGroups(), importer::groups);
         run(counts, sections, TransferSection.CATEGORIES, document.categories(), importer::categories);
         run(counts, sections, TransferSection.ARTICLES, document.articles(), importer::articles);
+        run(counts, sections, TransferSection.PAYMENT_METHODS, document.paymentMethods(), importer::paymentMethods);
         return new ImportResult(counts);
     }
 
@@ -281,6 +296,32 @@ public class MasterDataTransferService {
                 }
                 if (isNew) {
                     tables.put(label, tableRepository.save(table));
+                    created++;
+                } else {
+                    updated++;
+                }
+            }
+            return new ImportResult.Counts(created, updated);
+        }
+
+        ImportResult.Counts paymentMethods(List<PaymentMethodEntry> entries) {
+            int created = 0;
+            int updated = 0;
+            for (PaymentMethodEntry entry : entries) {
+                String name = required(entry.name(), "Zahlmittel: Name");
+                PaymentMethod method = paymentMethodRepository.findAll().stream()
+                        .filter(m -> m.getName().equals(name)).findFirst().orElse(null);
+                boolean isNew = method == null;
+                if (isNew) {
+                    method = new PaymentMethod();
+                    method.setName(name);
+                    // the cash method is built in: a file cannot add another one
+                    method.setCash(false);
+                }
+                method.setSortOrder(entry.sortOrder() == null ? 0 : entry.sortOrder());
+                method.setActive(method.isCash() || entry.active() == null || entry.active());
+                paymentMethodRepository.save(method);
+                if (isNew) {
                     created++;
                 } else {
                     updated++;

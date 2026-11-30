@@ -14,6 +14,7 @@ public record MasterDataSnapshot(
         List<CategoryDto> categories,
         List<ArticleDto> articles,
         List<ModifierGroupDto> modifierGroups,
+        List<PaymentMethodDto> paymentMethods,
         SettingsDto settings) {
 
     /** {@code color} is {@code #RRGGBB} or null. */
@@ -39,6 +40,10 @@ public record MasterDataSnapshot(
             Long stationId, List<Long> modifierGroupIds, boolean soldOut, String color) {
     }
 
+    /** Active payment methods in display order; {@code cash} = the waiter enters the amount handed over. */
+    public record PaymentMethodDto(long id, String name, boolean cash) {
+    }
+
     public record ModifierGroupDto(long id, String name, boolean multiSelect, List<ModifierDto> modifiers) {
     }
 
@@ -47,6 +52,6 @@ public record MasterDataSnapshot(
 
     /** Venue wide settings the app has to follow. */
     public record SettingsDto(boolean coursesEnabled, boolean followUpEnabled, boolean completionEnabled,
-            boolean categoryFoldersEnabled) {
+            boolean categoryFoldersEnabled, boolean paymentEnabled) {
     }
 }

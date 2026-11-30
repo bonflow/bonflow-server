@@ -46,6 +46,17 @@ class SettingsTests {
     }
 
     @Test
+    void paymentIsOffByDefaultAndReachesTheApp() {
+        assertThat(masterData.snapshot().settings().paymentEnabled()).isFalse();
+        assertThat(masterData.snapshot().paymentMethods()).extracting(MasterDataSnapshot.PaymentMethodDto::name)
+                .contains("Bar");
+
+        settings.setPaymentEnabled(true);
+
+        assertThat(masterData.snapshot().settings().paymentEnabled()).isTrue();
+    }
+
+    @Test
     void categoryFoldersAreOffByDefaultAndReachTheApp() {
         assertThat(masterData.snapshot().settings().categoryFoldersEnabled()).isFalse();
 

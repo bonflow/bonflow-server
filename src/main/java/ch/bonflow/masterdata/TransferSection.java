@@ -8,7 +8,8 @@ public enum TransferSection {
     STATIONS("Stationen"),
     MODIFIER_GROUPS("Modifier-Gruppen"),
     CATEGORIES("Kategorien"),
-    ARTICLES("Artikel");
+    ARTICLES("Artikel"),
+    PAYMENT_METHODS("Zahlmittel");
 
     private final String label;
 

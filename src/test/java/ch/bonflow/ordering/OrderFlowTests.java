@@ -24,6 +24,8 @@ import ch.bonflow.masterdata.DiningTable;
 import ch.bonflow.masterdata.DiningTableRepository;
 import ch.bonflow.masterdata.ModifierGroup;
 import ch.bonflow.masterdata.ModifierGroupRepository;
+import ch.bonflow.masterdata.PaymentMethod;
+import ch.bonflow.masterdata.PaymentMethodRepository;
 import ch.bonflow.masterdata.SettingsService;
 import ch.bonflow.masterdata.Station;
 import ch.bonflow.masterdata.StationRepository;
@@ -94,6 +96,8 @@ class OrderFlowTests {
     EventCollector collector;
     @Autowired
     SettingsService settings;
+    @Autowired
+    PaymentMethodRepository paymentMethods;
 
     long waiterId;
     long tableId;
@@ -426,6 +430,79 @@ class OrderFlowTests {
                                 + ",\"quantity\":1}]}"))
                 .andExpect(status().isConflict());
         mvc.perform(post("/api/v1/orders/" + id + "/completion").with(asWaiter())).andExpect(status().isOk());
+    }
+
+    @Test
+    void cashPaymentStoresAmountTenderedAndChange() {
+        PaymentMethod cash = paymentMethods.findAllByOrderBySortOrderAscNameAsc().stream()
+                .filter(PaymentMethod::isCash).findFirst().orElseThrow();
+        assertThat(cash.getName()).isEqualTo("Bar");
+
+        OrderView view = orders.submit(new SubmitOrder(UUID.randomUUID(), tableId, null,
+                List.of(line(beer, 2), line(schnitzel, 1)), new PaymentInfo(cash.getId(), new BigDecimal("50"))),
+                waiterId).order();
+
+        assertThat(view.payments()).singleElement().satisfies(p -> {
+            assertThat(p.methodName()).isEqualTo("Bar");
+            assertThat(p.amount()).isEqualByComparingTo("30.00");
+            assertThat(p.tendered()).isEqualByComparingTo("50");
+            assertThat(p.change()).isEqualByComparingTo("20.00");
+            assertThat(p.submissionNo()).isEqualTo(1);
+        });
+        assertThat(view.tickets()).isNotEmpty();
+    }
+
+    @Test
+    void cashMustCoverTheAmountAndRejectedPaymentsAreRejected() {
+        PaymentMethod cash = paymentMethods.findAllByOrderBySortOrderAscNameAsc().stream()
+                .filter(PaymentMethod::isCash).findFirst().orElseThrow();
+
+        assertThatThrownBy(() -> orders.submit(new SubmitOrder(UUID.randomUUID(), tableId, null, List.of(line(beer, 2)),
+                new PaymentInfo(cash.getId(), new BigDecimal("19.95"))), waiterId))
+                .isInstanceOf(OrderRejectedException.class);
+        assertThatThrownBy(() -> orders.submit(new SubmitOrder(UUID.randomUUID(), tableId, null, List.of(line(beer, 2)),
+                new PaymentInfo(cash.getId(), null)), waiterId))
+                .isInstanceOf(OrderRejectedException.class);
+        assertThatThrownBy(() -> orders.submit(new SubmitOrder(UUID.randomUUID(), tableId, null, List.of(line(beer, 2)),
+                new PaymentInfo(-1L, null)), waiterId))
+                .isInstanceOf(OrderRejectedException.class);
+    }
+
+    @Test
+    void otherMethodsNeedNoAmountAndFollowUpsAreRecordedPerSubmission() {
+        PaymentMethod twint = new PaymentMethod();
+        twint.setName("T-Twint");
+        twint.setSortOrder(5);
+        twint = paymentMethods.save(twint);
+        UUID id = UUID.randomUUID();
+        orders.submit(new SubmitOrder(id, tableId, null, List.of(line(beer, 1)),
+                new PaymentInfo(twint.getId(), new BigDecimal("999"))), waiterId);
+
+        OrderView view = orders.addItems(id,
+                new AddItems(2, List.of(line(schnitzel, 2)), new PaymentInfo(twint.getId(), null)));
+
+        assertThat(view.payments()).extracting(OrderView.PaymentView::submissionNo, OrderView.PaymentView::methodName)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(1, "T-Twint"),
+                        org.assertj.core.groups.Tuple.tuple(2, "T-Twint"));
+        assertThat(view.payments()).extracting(OrderView.PaymentView::amount)
+                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .containsExactly(new BigDecimal("10.00"), new BigDecimal("20.00"));
+        assertThat(view.payments()).allSatisfy(p -> {
+            assertThat(p.tendered()).isNull();
+            assertThat(p.change()).isNull();
+        });
+    }
+
+    @Test
+    void inactivePaymentMethodsAreRejected() {
+        PaymentMethod old = new PaymentMethod();
+        old.setName("T-Alt");
+        old.setActive(false);
+        PaymentMethod saved = paymentMethods.save(old);
+
+        assertThatThrownBy(() -> orders.submit(new SubmitOrder(UUID.randomUUID(), tableId, null,
+                List.of(line(beer, 1)), new PaymentInfo(saved.getId(), null)), waiterId))
+                .isInstanceOf(OrderRejectedException.class);
     }
 
     @Test

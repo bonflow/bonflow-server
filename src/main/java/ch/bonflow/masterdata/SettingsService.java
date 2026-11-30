@@ -11,6 +11,7 @@ public class SettingsService {
     static final String FOLLOW_UP_ENABLED = "orders.follow-up.enabled";
     static final String COMPLETION_ENABLED = "orders.completion.enabled";
 
+    static final String PAYMENT_ENABLED = "orders.payment.enabled";
     static final String CATEGORY_FOLDERS_ENABLED = "menu.category-folders.enabled";
 
     private final AppSettingRepository settings;
@@ -70,6 +71,20 @@ public class SettingsService {
     @Transactional
     public void setCategoryFoldersEnabled(boolean enabled) {
         set(CATEGORY_FOLDERS_ENABLED, enabled);
+    }
+
+    /**
+     * Whether the app asks for the payment before an order is sent. Off by default: payment is then
+     * handled completely outside of BonFlow.
+     */
+    @Transactional(readOnly = true)
+    public boolean paymentEnabled() {
+        return flag(PAYMENT_ENABLED, false);
+    }
+
+    @Transactional
+    public void setPaymentEnabled(boolean enabled) {
+        set(PAYMENT_ENABLED, enabled);
     }
 
     private boolean flag(String key) {

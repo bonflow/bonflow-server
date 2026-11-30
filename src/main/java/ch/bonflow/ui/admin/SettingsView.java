@@ -32,14 +32,19 @@ public class SettingsView extends VerticalLayout {
         folders.setHelperText("Eingeschaltet zeigt die App zuerst die Kategorien als Ordner; ein Tipp öffnet die "
                 + "Unterkategorien und Artikel. Übersichtlicher bei vielen Artikeln.");
         folders.setValue(settings.categoryFoldersEnabled());
+        Checkbox payment = new Checkbox("Beim Senden abrechnen");
+        payment.setHelperText("Eingeschaltet zeigt die App vor dem Senden den Gesamtbetrag und die Zahlmittel "
+                + "(unter \"Zahlmittel\" verwaltet). Bar rechnet das Rückgeld aus.");
+        payment.setValue(settings.paymentEnabled());
         Button save = new Button("Speichern", e -> {
             settings.setCoursesEnabled(courses.getValue());
             settings.setFollowUpEnabled(followUp.getValue());
             settings.setCompletionEnabled(completion.getValue());
+            settings.setPaymentEnabled(payment.getValue());
             settings.setCategoryFoldersEnabled(folders.getValue());
             Notification.show("Einstellungen gespeichert.", 3000, Notification.Position.BOTTOM_END);
         });
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        add(new H2("Einstellungen"), courses, followUp, completion, folders, save);
+        add(new H2("Einstellungen"), courses, followUp, completion, payment, folders, save);
     }
 }

@@ -59,6 +59,30 @@ class OrderPayment {
         this.paidAt = paidAt;
     }
 
+    UUID getOrderId() {
+        return orderId;
+    }
+
+    String getMethodName() {
+        return methodName;
+    }
+
+    BigDecimal getAmount() {
+        return amount;
+    }
+
+    BigDecimal getTendered() {
+        return tendered;
+    }
+
+    BigDecimal getChangeGiven() {
+        return changeGiven;
+    }
+
+    Instant getPaidAt() {
+        return paidAt;
+    }
+
     OrderView.PaymentView toView() {
         return new OrderView.PaymentView(paymentMethodId, methodName, submissionNo, amount, tendered, changeGiven,
                 paidAt);

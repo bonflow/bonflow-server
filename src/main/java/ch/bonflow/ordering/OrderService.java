@@ -179,6 +179,39 @@ public class OrderService {
                 .ifPresent(CustomerOrder::complete));
     }
 
+    /** Payments with {@code from <= paidAt < to}, oldest first, with totals per payment method. */
+    @Transactional(readOnly = true)
+    public PaymentReport paymentReport(Instant from, Instant to) {
+        List<OrderPayment> found = payments.findAllByPaidAtGreaterThanEqualAndPaidAtLessThanOrderByPaidAt(from, to);
+        Map<UUID, CustomerOrder> orderOf = orders.findAllById(
+                found.stream().map(OrderPayment::getOrderId).collect(Collectors.toSet())).stream()
+                .collect(Collectors.toMap(CustomerOrder::getId, o -> o));
+        Map<Long, String> tableLabel = tables.findAllById(
+                orderOf.values().stream().map(CustomerOrder::getDiningTableId).collect(Collectors.toSet())).stream()
+                .collect(Collectors.toMap(DiningTable::getId, DiningTable::getLabel));
+        Map<Long, String> waiterName = new HashMap<>();
+        orderOf.values().stream().map(CustomerOrder::getWaiterId).distinct()
+                .forEach(id -> waiterName.put(id, waiters.displayName(id).orElse("?")));
+
+        Map<String, int[]> counts = new LinkedHashMap<>();
+        Map<String, BigDecimal> sums = new LinkedHashMap<>();
+        List<PaymentReport.Line> lines = new ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+        for (OrderPayment p : found) {
+            CustomerOrder o = orderOf.get(p.getOrderId());
+            lines.add(new PaymentReport.Line(p.getPaidAt(), p.getOrderId(),
+                    tableLabel.getOrDefault(o.getDiningTableId(), "?"), waiterName.get(o.getWaiterId()),
+                    p.getMethodName(), p.getAmount(), p.getTendered(), p.getChangeGiven()));
+            counts.computeIfAbsent(p.getMethodName(), k -> new int[1])[0]++;
+            sums.merge(p.getMethodName(), p.getAmount(), BigDecimal::add);
+            total = total.add(p.getAmount());
+        }
+        List<PaymentReport.MethodTotal> methods = sums.entrySet().stream()
+                .map(e -> new PaymentReport.MethodTotal(e.getKey(), counts.get(e.getKey())[0], e.getValue()))
+                .toList();
+        return new PaymentReport(methods, found.size(), total, lines);
+    }
+
     @Transactional(readOnly = true)
     public OrderView get(UUID orderId) {
         return view(orders.findById(orderId).orElseThrow(() -> new OrderNotFoundException(orderId)));

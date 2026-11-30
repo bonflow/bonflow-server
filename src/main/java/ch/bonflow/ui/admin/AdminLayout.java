@@ -66,6 +66,7 @@ public class AdminLayout extends AppLayout {
                 new SideNavItem("Konten", AccountsView.class, VaadinIcon.KEY.create()),
                 new SideNavItem("Einstellungen", SettingsView.class, VaadinIcon.SLIDERS.create()),
                 new SideNavItem("Bestellungen", OrdersView.class, VaadinIcon.LIST.create()),
+                new SideNavItem("Abrechnung", PaymentReportView.class, VaadinIcon.MONEY.create()),
                 new SideNavItem("Druck-Status", PrintStatusView.class, VaadinIcon.PRINT.create()));
 
         // Build info only exists in a Maven build; a plain IDE run shows "dev".

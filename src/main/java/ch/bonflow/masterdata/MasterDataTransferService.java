@@ -118,7 +118,7 @@ public class MasterDataTransferService {
                         .thenComparing(Article::getName))
                 .map(a -> new ArticleEntry(a.getName(), a.getShortName(), pathOf(a.getCategory()), a.getPrice(),
                         a.isActive(), a.getStationOverride() == null ? null : a.getStationOverride().getName(),
-                        a.getModifierGroups().stream().map(ModifierGroup::getName).sorted().toList()))
+                        a.getModifierGroups().stream().map(ModifierGroup::getName).sorted().toList(), a.getColor()))
                 .toList();
     }
 
@@ -457,6 +457,9 @@ public class MasterDataTransferService {
                     articleGroups.add(group);
                 }
                 article.setModifierGroups(articleGroups);
+                if (entry.color() != null) {
+                    article.setColor(color(entry.color(), "Artikel " + name));
+                }
                 if (isNew) {
                     articles.put(key, articleRepository.save(article));
                     created++;

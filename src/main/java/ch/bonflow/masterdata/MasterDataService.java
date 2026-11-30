@@ -63,7 +63,8 @@ public class MasterDataService {
                                     a.getCategory().getId(), a.getPrice(),
                                     station == null ? null : station.getId(),
                                     a.getModifierGroups().stream().map(ModifierGroup::getId).sorted().toList(),
-                                    a.isSoldOut());
+                                    a.isSoldOut(),
+                                    a.getColor() != null ? a.getColor() : categoryColor(a.getCategory()));
                         })
                         .toList(),
                 modifierGroups.findAll().stream()
@@ -74,7 +75,7 @@ public class MasterDataService {
                                         .toList()))
                         .toList(),
                 new MasterDataSnapshot.SettingsDto(settings.coursesEnabled(), settings.followUpEnabled(),
-                        settings.completionEnabled()));
+                        settings.completionEnabled(), settings.categoryFoldersEnabled()));
     }
 
     /**

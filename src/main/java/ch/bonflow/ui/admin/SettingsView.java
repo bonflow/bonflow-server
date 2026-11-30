@@ -28,13 +28,18 @@ public class SettingsView extends VerticalLayout {
         completion.setHelperText("Ausgeschaltet entfällt \"Abschliessen\" in der App: Eine Bestellung gilt als "
                 + "abgeschlossen, sobald alle Stationen sie fertig gemeldet haben.");
         completion.setValue(settings.completionEnabled());
+        Checkbox folders = new Checkbox("Kategorien als Ordner anzeigen");
+        folders.setHelperText("Eingeschaltet zeigt die App zuerst die Kategorien als Ordner; ein Tipp öffnet die "
+                + "Unterkategorien und Artikel. Übersichtlicher bei vielen Artikeln.");
+        folders.setValue(settings.categoryFoldersEnabled());
         Button save = new Button("Speichern", e -> {
             settings.setCoursesEnabled(courses.getValue());
             settings.setFollowUpEnabled(followUp.getValue());
             settings.setCompletionEnabled(completion.getValue());
+            settings.setCategoryFoldersEnabled(folders.getValue());
             Notification.show("Einstellungen gespeichert.", 3000, Notification.Position.BOTTOM_END);
         });
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        add(new H2("Einstellungen"), courses, followUp, completion, save);
+        add(new H2("Einstellungen"), courses, followUp, completion, folders, save);
     }
 }

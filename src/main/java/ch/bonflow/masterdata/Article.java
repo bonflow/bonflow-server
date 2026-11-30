@@ -39,6 +39,10 @@ public class Article extends AbstractEntity {
     @Column(name = "sold_out", nullable = false)
     private boolean soldOut;
 
+    /** Optional button colour as {@code #RRGGBB}; null = colour of the category. */
+    @Column(length = 7)
+    private String color;
+
     @ManyToOne
     @JoinColumn(name = "station_override_id")
     private Station stationOverride;
@@ -100,6 +104,14 @@ public class Article extends AbstractEntity {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public String getColor() {
+        return color;
+    }
+
+    public void setColor(String color) {
+        this.color = ColorCodes.normalize(color);
     }
 
     public Station getStationOverride() {

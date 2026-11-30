@@ -89,10 +89,10 @@ public class DemoDataService {
     }
 
     private static void drink(List<ArticleEntry> articles, String name, String price) {
-        articles.add(new ArticleEntry(name, null, List.of(DRINKS), new BigDecimal(price), true, null, List.of()));
+        articles.add(new ArticleEntry(name, null, List.of(DRINKS), new BigDecimal(price), true, null, List.of(), null));
     }
 
     private static void food(List<ArticleEntry> articles, String name, String price) {
-        articles.add(new ArticleEntry(name, null, List.of(FOOD), new BigDecimal(price), true, null, List.of()));
+        articles.add(new ArticleEntry(name, null, List.of(FOOD), new BigDecimal(price), true, null, List.of(), null));
     }
 }

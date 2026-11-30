@@ -63,7 +63,8 @@ public class DemoDataService {
                 List.of(new CategoryEntry(List.of(DRINKS), 1, BUFFET, "#0288D1"),
                         new CategoryEntry(List.of(FOOD), 2, KITCHEN, "#EF6C00")),
                 articles(),
-                List.of(new PaymentMethodEntry("Bar", true, 0, true), new PaymentMethodEntry("Twint", false, 1, true)));
+                List.of(new PaymentMethodEntry("Bar", true, 0, true), new PaymentMethodEntry("Twint", false, 1, true)),
+                List.of());
     }
 
     private static List<ArticleEntry> articles() {

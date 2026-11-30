@@ -9,7 +9,8 @@ public enum TransferSection {
     MODIFIER_GROUPS("Modifier-Gruppen"),
     CATEGORIES("Kategorien"),
     ARTICLES("Artikel"),
-    PAYMENT_METHODS("Zahlmittel");
+    PAYMENT_METHODS("Zahlmittel"),
+    LAYOUTS("Kartenanordnung");
 
     private final String label;
 

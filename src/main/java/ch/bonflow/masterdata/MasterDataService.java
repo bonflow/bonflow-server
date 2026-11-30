@@ -20,12 +20,13 @@ public class MasterDataService {
     private final ArticleRepository articles;
     private final ModifierGroupRepository modifierGroups;
     private final PaymentMethodRepository paymentMethods;
+    private final MenuLayoutService menuLayouts;
     private final SettingsService settings;
 
     MasterDataService(AreaRepository areas, DiningTableRepository tables, StationRepository stations,
             ArticleCategoryRepository categories, ArticleRepository articles,
             ModifierGroupRepository modifierGroups, PaymentMethodRepository paymentMethods,
-            SettingsService settings) {
+            MenuLayoutService menuLayouts, SettingsService settings) {
         this.areas = areas;
         this.tables = tables;
         this.stations = stations;
@@ -33,6 +34,7 @@ public class MasterDataService {
         this.articles = articles;
         this.modifierGroups = modifierGroups;
         this.paymentMethods = paymentMethods;
+        this.menuLayouts = menuLayouts;
         this.settings = settings;
     }
 
@@ -80,6 +82,7 @@ public class MasterDataService {
                 paymentMethods.findAllByActiveTrueOrderBySortOrderAscNameAsc().stream()
                         .map(m -> new MasterDataSnapshot.PaymentMethodDto(m.getId(), m.getName(), m.isCash()))
                         .toList(),
+                menuLayouts.snapshot(),
                 new MasterDataSnapshot.SettingsDto(settings.coursesEnabled(), settings.followUpEnabled(),
                         settings.completionEnabled(), settings.categoryFoldersEnabled(),
                         settings.paymentEnabled()));

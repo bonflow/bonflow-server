@@ -31,6 +31,8 @@ class MasterDataTransferTests {
     @Autowired
     MasterDataService masterData;
     @Autowired
+    MenuLayoutService menuLayouts;
+    @Autowired
     MasterDataTransferService transfer;
     @Autowired
     AreaRepository areas;
@@ -130,6 +132,59 @@ class MasterDataTransferTests {
         assertThat(masterData.snapshot().articles())
                 .filteredOn(a -> a.id() == reloaded.getId()).extracting(MasterDataSnapshot.ArticleDto::color)
                 .containsExactly("#E53935");
+    }
+
+    @Test
+    void menuArrangementSurvivesExportAndReplacesTheCurrentOneOnImport() {
+        Fixture fixture = createData();
+        long articleId = fixture.article().getId();
+        menuLayouts.setMode(DeviceType.TABLET, LayoutMode.CUSTOM);
+        menuLayouts.setColumns(DeviceType.TABLET, 5);
+        menuLayouts.setRowHeight(DeviceType.TABLET, 96);
+        MenuFolder root = menuLayouts.root(DeviceType.TABLET);
+        MenuFolder warm = menuLayouts.createFolder(root.getId(), 2, "Warm", "#e53935");
+        menuLayouts.placeArticle(warm.getId(), 7, articleId);
+        menuLayouts.placeArticle(root.getId(), 9, articleId);
+        flushAndClear();
+        byte[] file = transfer.export(java.util.EnumSet.of(TransferSection.LAYOUTS));
+        assertThat(new String(file, StandardCharsets.UTF_8)).contains("\"Warm\"", "T-Burger Classic");
+
+        // something else is arranged meanwhile
+        menuLayouts.generateFromCategories(DeviceType.TABLET);
+        menuLayouts.setColumns(DeviceType.TABLET, 3);
+        menuLayouts.setRowHeight(DeviceType.TABLET, 50);
+        flushAndClear();
+
+        ImportResult result = transfer.importData(transfer.parse(file), java.util.EnumSet.of(TransferSection.LAYOUTS));
+        flushAndClear();
+
+        assertThat(result.counts().get(TransferSection.LAYOUTS).updated()).isEqualTo(2);
+        var tablet = masterData.snapshot().layouts().get(1);
+        assertThat(tablet.mode()).isEqualTo("CUSTOM");
+        assertThat(tablet.columns()).isEqualTo(5);
+        assertThat(tablet.rowHeight()).isEqualTo(96);
+        assertThat(tablet.root().slots()).extracting(MasterDataSnapshot.SlotDto::position).containsExactly(2, 9);
+        assertThat(tablet.root().slots().get(0).folder().name()).isEqualTo("Warm");
+        assertThat(tablet.root().slots().get(0).folder().color()).isEqualTo("#E53935");
+        assertThat(tablet.root().slots().get(0).folder().slots().get(0).position()).isEqualTo(7);
+        assertThat(tablet.root().slots().get(1).articleId()).isEqualTo(articleId);
+        // the phone was alphabetical and stays so
+        assertThat(masterData.snapshot().layouts().get(0).mode()).isEqualTo("ALPHABETICAL");
+    }
+
+    @Test
+    void importingAnArrangementWithAnUnknownArticleChangesNothing() {
+        createData();
+        menuLayouts.setMode(DeviceType.PHONE, LayoutMode.CUSTOM);
+        flushAndClear();
+        String file = """
+                {"format":"bonflow-masterdata","version":1,"layouts":[{"deviceType":"PHONE","mode":"CUSTOM","columns":4,
+                 "root":{"name":"Start","slots":[{"position":0,"category":["Nope"],"article":"Gibt es nicht"}]}}]}
+                """;
+
+        assertThatThrownBy(() -> transfer.importData(transfer.parse(file.getBytes(StandardCharsets.UTF_8)),
+                java.util.EnumSet.of(TransferSection.LAYOUTS))).isInstanceOf(InvalidTransferException.class)
+                .hasMessageContaining("Gibt es nicht");
     }
 
     @Test

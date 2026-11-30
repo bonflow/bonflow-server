@@ -15,6 +15,7 @@ public record MasterDataSnapshot(
         List<ArticleDto> articles,
         List<ModifierGroupDto> modifierGroups,
         List<PaymentMethodDto> paymentMethods,
+        List<LayoutDto> layouts,
         SettingsDto settings) {
 
     /** {@code color} is {@code #RRGGBB} or null. */
@@ -42,6 +43,21 @@ public record MasterDataSnapshot(
 
     /** Active payment methods in display order; {@code cash} = the waiter enters the amount handed over. */
     public record PaymentMethodDto(long id, String name, boolean cash) {
+    }
+
+    /**
+     * Arrangement of the menu for one device type; {@code rowHeight} is the tile height in dp ({@code PHONE}, {@code TABLET}). {@code mode} is
+     * {@code ALPHABETICAL} (no {@code root}: the standard menu) or {@code CUSTOM}.
+     */
+    public record LayoutDto(String deviceType, String mode, int columns, int rowHeight, FolderDto root) {
+    }
+
+    /** A page of the grid; slots are sorted by position (row * columns + column), gaps are empty places. */
+    public record FolderDto(long id, String name, String color, List<SlotDto> slots) {
+    }
+
+    /** Exactly one of {@code articleId} and {@code folder} is set. */
+    public record SlotDto(int position, Long articleId, FolderDto folder) {
     }
 
     public record ModifierGroupDto(long id, String name, boolean multiSelect, List<ModifierDto> modifiers) {

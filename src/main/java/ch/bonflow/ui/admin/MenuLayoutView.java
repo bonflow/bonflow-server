@@ -70,6 +70,8 @@ public class MenuLayoutView extends VerticalLayout {
     private final TextField search = new TextField();
     private final Checkbox onlyUnplaced = new Checkbox("Nur nicht eingeordnete");
 
+    /** What is picked for placing by tapping (works without drag and drop): {@code A:<id>} or {@code S:<id>}. */
+    private String selection;
     private DeviceType device = DeviceType.PHONE;
     private long folderId;
     private boolean loading;
@@ -132,10 +134,12 @@ public class MenuLayoutView extends VerticalLayout {
         left.getStyle().set("flex-shrink", "0");
 
         VerticalLayout right = new VerticalLayout(path, grid,
-                new Paragraph("Artikel aus der Liste auf einen freien Platz ziehen. Plätze lassen sich "
+                new Paragraph("Artikel aus der Liste auf einen Platz ziehen, oder (z.B. auf dem Tablet) erst den Artikel "
+                        + "oder einen Platz antippen und dann das Ziel. Plätze lassen sich "
                         + "verschieben (belegte tauschen), auf einen Ordner oder in den Pfad oben ziehen verschiebt "
                         + "sie dorthin. Leere Plätze dienen als Abstand; ein Klick auf einen leeren Platz legt "
-                        + "einen Ordner an."));
+                        + "einen Ordner an (wenn nichts gewählt ist). Artikel ohne Platz (●) erscheinen in der App im Ordner "
+                        + "«Nicht eingeordnet»; ×2 heisst: mehrfach angeordnet."));
         right.setPadding(false);
         right.setSizeFull();
         HorizontalLayout body = new HorizontalLayout(left, right);
@@ -151,6 +155,7 @@ public class MenuLayoutView extends VerticalLayout {
     }
 
     private void reload() {
+        selection = null;
         MenuLayout layout = service.layout(device);
         loading = true;
         mode.setValue(layout.getMode());
@@ -199,6 +204,7 @@ public class MenuLayoutView extends VerticalLayout {
     }
 
     private void open(long id) {
+        selection = null;
         folderId = id;
         render();
     }
@@ -226,7 +232,7 @@ public class MenuLayoutView extends VerticalLayout {
                     .set("display", "flex").set("align-items", "center").set("justify-content", "center")
                     .set("color", "var(--lumo-contrast-40pct)");
             cell.add(VaadinIcon.PLUS.create());
-            cell.addClickListener(e -> createFolder(position));
+            cell.addClickListener(e -> tapCell(position, null));
         } else {
             boolean isFolder = slot.folderId() != null;
             cell.getStyle().set("background", slot.color() != null ? slot.color() : NEUTRAL).set("color", "white")
@@ -246,6 +252,7 @@ public class MenuLayoutView extends VerticalLayout {
             remove.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_SMALL);
             remove.getStyle().set("position", "absolute").set("top", "0").set("right", "0").set("color", "white");
             remove.setAriaLabel("Entfernen");
+            keepClickLocal(remove);
             cell.add(remove);
             if (isFolder) {
                 Button enter = new Button(VaadinIcon.ANGLE_RIGHT.create(), e -> open(slot.folderId()));
@@ -253,7 +260,12 @@ public class MenuLayoutView extends VerticalLayout {
                 enter.getStyle().set("position", "absolute").set("bottom", "0").set("right", "0")
                         .set("color", "white");
                 enter.setAriaLabel("Ordner öffnen");
+                keepClickLocal(enter);
                 cell.add(enter);
+            }
+            cell.addClickListener(e -> tapCell(position, slot));
+            if ((SLOT + slot.slotId()).equals(selection)) {
+                cell.getStyle().set("outline", "4px solid var(--lumo-primary-color)").set("outline-offset", "-4px");
             }
             DragSource.create(cell).setDragData(SLOT + slot.slotId());
         }
@@ -270,6 +282,39 @@ public class MenuLayoutView extends VerticalLayout {
             }
         }));
         return cell;
+    }
+
+    /** A click on a button inside a tile must not also count as a tap on the tile. */
+    private static void keepClickLocal(Button button) {
+        button.getElement().executeJs("this.addEventListener('click', e => e.stopPropagation())");
+    }
+
+    /**
+     * Tapping instead of dragging: with something picked (an article of the list or another slot) the tapped
+     * place is the target, otherwise an empty place creates a folder and an occupied one is picked.
+     */
+    private void tapCell(int position, SlotView slot) {
+        if (selection == null) {
+            if (slot == null) {
+                createFolder(position);
+            } else {
+                selection = SLOT + slot.slotId();
+                renderGrid();
+            }
+            return;
+        }
+        String picked = selection;
+        selection = null;
+        if (slot != null && (SLOT + slot.slotId()).equals(picked)) {
+            renderGrid(); // tapping the picked slot again cancels
+            renderPalette();
+            return;
+        }
+        if (slot != null && slot.folderId() != null) {
+            dropIntoFolder(picked, slot.folderId());
+        } else {
+            drop(picked, folderId, position);
+        }
     }
 
     /** Drop on a folder tile or on a crumb of the path: goes into the first free slot of that folder. */
@@ -289,6 +334,7 @@ public class MenuLayoutView extends VerticalLayout {
     }
 
     private void drop(String data, long targetFolder, int position) {
+        selection = null;
         run(() -> {
             if (data.startsWith(ARTICLE)) {
                 service.placeArticle(targetFolder, position, Long.parseLong(data.substring(ARTICLE.length())));
@@ -372,28 +418,42 @@ public class MenuLayoutView extends VerticalLayout {
 
     private void renderPalette() {
         palette.removeAll();
-        Set<Long> unplaced = service.unplacedArticles(device).stream().map(Article::getId)
-                .collect(Collectors.toSet());
+        Map<Long, Long> placed = service.placementCounts(device);
         String needle = search.getValue() == null ? "" : search.getValue().trim().toLowerCase();
         List<Article> shown = articles.findAll().stream().filter(Article::isActive)
                 .filter(a -> needle.isEmpty() || a.getName().toLowerCase().contains(needle))
-                .filter(a -> !onlyUnplaced.getValue() || unplaced.contains(a.getId()))
+                .filter(a -> !onlyUnplaced.getValue() || !placed.containsKey(a.getId()))
                 .sorted(Comparator.comparing(Article::getName)).collect(Collectors.toCollection(ArrayList::new));
         for (Article article : shown) {
+            long count = placed.getOrDefault(article.getId(), 0L);
             Div item = new Div();
-            boolean isNew = unplaced.contains(article.getId());
             item.getStyle().set("padding", "0.35rem 0.5rem").set("border-radius", "4px").set("cursor", "grab")
                     .set("border-left", "6px solid "
                             + (article.getColor() != null ? article.getColor() : categoryColor(article)))
                     .set("background", "var(--lumo-contrast-5pct)")
-                    .set("font-weight", isNew ? "700" : "400");
+                    .set("font-weight", count == 0 ? "700" : "400");
+            if ((ARTICLE + article.getId()).equals(selection)) {
+                item.getStyle().set("outline", "3px solid var(--lumo-primary-color)");
+            }
             item.add(new Span(article.getName()));
-            if (isNew) {
+            if (count == 0) {
                 Span badge = new Span(" ●");
-                badge.getElement().setProperty("title", "Noch nicht eingeordnet");
+                badge.getElement().setProperty("title",
+                        "Noch nicht eingeordnet: erscheint in der App im Ordner «Nicht eingeordnet»");
                 badge.getStyle().set("color", "var(--lumo-primary-color)");
                 item.add(badge);
+            } else if (count > 1) {
+                Span badge = new Span(" ×" + count);
+                badge.getElement().setProperty("title", "Mehrfach angeordnet");
+                badge.getStyle().set("color", "var(--lumo-secondary-text-color)");
+                item.add(badge);
             }
+            item.addClickListener(e -> {
+                String data = ARTICLE + article.getId();
+                selection = data.equals(selection) ? null : data;
+                renderGrid();
+                renderPalette();
+            });
             DragSource.create(item).setDragData(ARTICLE + article.getId());
             palette.add(item);
         }

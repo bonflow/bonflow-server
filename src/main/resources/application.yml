@@ -63,3 +63,8 @@ bonflow:
     connect-timeout: 3s
     write-timeout: 5s
     zone: Europe/Zurich
+  discovery:
+    # Announce the server as _bonflow._tcp in the LAN (mDNS), see docs/discovery.md
+    enabled: ${BONFLOW_DISCOVERY_ENABLED:false}
+    name: ${BONFLOW_DISCOVERY_NAME:BonFlow}
+    url: ${BONFLOW_PUBLIC_URL:}

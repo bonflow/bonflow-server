@@ -54,6 +54,21 @@ services:
       - ./backups:/backups
       - ./docker/backup/backup.sh:/backup.sh:ro
 
+  # Optional: lets the app find the server in the LAN (list "Server im Netzwerk"), enable with
+  # COMPOSE_PROFILES=discovery in .env. Runs in the host network because multicast (mDNS) does not leave a
+  # Docker network. Needs BONFLOW_PUBLIC_URL, see docs/discovery.md.
+  announce:
+    profiles: ["discovery"]
+    image: python:3.13-alpine
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      BONFLOW_DISCOVERY_NAME: ${BONFLOW_DISCOVERY_NAME:-BonFlow}
+      BONFLOW_PUBLIC_URL: ${BONFLOW_PUBLIC_URL:-}
+    volumes:
+      - ./docker/announce/announce.py:/announce.py:ro
+    command: ["sh", "-c", "pip install --quiet --no-cache-dir zeroconf && python -u /announce.py"]
+
   # Optional waiter web app, served at /app/ (enable with COMPOSE_PROFILES=web in .env).
   # Copies the files of the image into the shared volume and exits; the proxy serves them.
   webapp:

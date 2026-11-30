@@ -453,18 +453,17 @@ class OrderFlowTests {
     }
 
     @Test
-    void cashMustCoverTheAmountAndRejectedPaymentsCreateNothing() {
+    void cashMustCoverTheAmountAndRejectedPaymentsAreRejected() {
         PaymentMethod cash = paymentMethods.findAllByOrderBySortOrderAscNameAsc().stream()
                 .filter(PaymentMethod::isCash).findFirst().orElseThrow();
-        UUID id = UUID.randomUUID();
 
-        assertThatThrownBy(() -> orders.submit(new SubmitOrder(id, tableId, null, List.of(line(beer, 2)),
+        assertThatThrownBy(() -> orders.submit(new SubmitOrder(UUID.randomUUID(), tableId, null, List.of(line(beer, 2)),
                 new PaymentInfo(cash.getId(), new BigDecimal("19.95"))), waiterId))
                 .isInstanceOf(OrderRejectedException.class);
-        assertThatThrownBy(() -> orders.submit(new SubmitOrder(id, tableId, null, List.of(line(beer, 2)),
+        assertThatThrownBy(() -> orders.submit(new SubmitOrder(UUID.randomUUID(), tableId, null, List.of(line(beer, 2)),
                 new PaymentInfo(cash.getId(), null)), waiterId))
                 .isInstanceOf(OrderRejectedException.class);
-        assertThatThrownBy(() -> orders.submit(new SubmitOrder(id, tableId, null, List.of(line(beer, 2)),
+        assertThatThrownBy(() -> orders.submit(new SubmitOrder(UUID.randomUUID(), tableId, null, List.of(line(beer, 2)),
                 new PaymentInfo(-1L, null)), waiterId))
                 .isInstanceOf(OrderRejectedException.class);
     }

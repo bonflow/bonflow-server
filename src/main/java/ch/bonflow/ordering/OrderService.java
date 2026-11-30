@@ -179,7 +179,7 @@ public class OrderService {
                 .ifPresent(CustomerOrder::complete));
     }
 
-    /** Payments with {@code from <= paidAt < to}, oldest first, with totals per payment method. */
+    /** Payments with {@code from <= paidAt < to}, oldest first, with net totals per payment method. */
     @Transactional(readOnly = true)
     public PaymentReport paymentReport(Instant from, Instant to) {
         List<OrderPayment> found = payments.findAllByPaidAtGreaterThanEqualAndPaidAtLessThanOrderByPaidAt(from, to);
@@ -193,23 +193,39 @@ public class OrderService {
         orderOf.values().stream().map(CustomerOrder::getWaiterId).distinct()
                 .forEach(id -> waiterName.put(id, waiters.displayName(id).orElse("?")));
 
+        Map<Long, BigDecimal> priceOf = articles.findAllById(orderOf.values().stream()
+                .flatMap(o -> o.getItems().stream()).map(OrderItem::getArticleId).collect(Collectors.toSet()))
+                .stream().collect(Collectors.toMap(Article::getId, Article::getPrice));
+
         Map<String, int[]> counts = new LinkedHashMap<>();
         Map<String, BigDecimal> sums = new LinkedHashMap<>();
+        Map<String, BigDecimal> cancelledSums = new LinkedHashMap<>();
         List<PaymentReport.Line> lines = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
+        BigDecimal cancelledTotal = BigDecimal.ZERO;
         for (OrderPayment p : found) {
             CustomerOrder o = orderOf.get(p.getOrderId());
+            // items of the same submission that were cancelled after the payment
+            BigDecimal cancelled = o.getItems().stream()
+                    .filter(i -> i.getSubmissionNo() == p.getSubmissionNo() && i.getStatus() == ItemStatus.CANCELLED)
+                    .map(i -> priceOf.getOrDefault(i.getArticleId(), BigDecimal.ZERO)
+                            .multiply(BigDecimal.valueOf(i.getQuantity())))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .min(p.getAmount());
             lines.add(new PaymentReport.Line(p.getPaidAt(), p.getOrderId(),
                     tableLabel.getOrDefault(o.getDiningTableId(), "?"), waiterName.get(o.getWaiterId()),
-                    p.getMethodName(), p.getAmount(), p.getTendered(), p.getChangeGiven()));
+                    p.getMethodName(), p.getAmount(), cancelled, p.getTendered(), p.getChangeGiven()));
             counts.computeIfAbsent(p.getMethodName(), k -> new int[1])[0]++;
-            sums.merge(p.getMethodName(), p.getAmount(), BigDecimal::add);
-            total = total.add(p.getAmount());
+            sums.merge(p.getMethodName(), p.getAmount().subtract(cancelled), BigDecimal::add);
+            cancelledSums.merge(p.getMethodName(), cancelled, BigDecimal::add);
+            total = total.add(p.getAmount()).subtract(cancelled);
+            cancelledTotal = cancelledTotal.add(cancelled);
         }
         List<PaymentReport.MethodTotal> methods = sums.entrySet().stream()
-                .map(e -> new PaymentReport.MethodTotal(e.getKey(), counts.get(e.getKey())[0], e.getValue()))
+                .map(e -> new PaymentReport.MethodTotal(e.getKey(), counts.get(e.getKey())[0], e.getValue(),
+                        cancelledSums.get(e.getKey())))
                 .toList();
-        return new PaymentReport(methods, found.size(), total, lines);
+        return new PaymentReport(methods, found.size(), total, cancelledTotal, lines);
     }
 
     @Transactional(readOnly = true)

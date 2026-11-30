@@ -520,6 +520,36 @@ class OrderFlowTests {
         assertThat(report.lines()).extracting(PaymentReport.Line::tableLabel, PaymentReport.Line::waiterName)
                 .containsOnly(org.assertj.core.groups.Tuple.tuple("T1", "Anna"));
         assertThat(orders.paymentReport(before.minusSeconds(3600), before).count()).isZero();
+        assertThat(report.cancelledTotal()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void cancelledItemsAreDeductedFromThePaymentOfTheirSubmissionAndExported() {
+        PaymentMethod cash = paymentMethods.findAllByOrderBySortOrderAscNameAsc().stream()
+                .filter(PaymentMethod::isCash).findFirst().orElseThrow();
+        Instant before = Instant.now().minusSeconds(60);
+        OrderView view = orders.submit(new SubmitOrder(UUID.randomUUID(), tableId, null,
+                List.of(line(beer, 2), line(schnitzel, 1)), new PaymentInfo(cash.getId(), new BigDecimal("50"))),
+                waiterId).order();
+        long beerItem = view.items().stream().filter(i -> i.articleId() == beer.getId()).findFirst().orElseThrow().id();
+        orders.cancelItems(view.id(), Set.of(beerItem));
+
+        PaymentReport report = orders.paymentReport(before, Instant.now().plusSeconds(60));
+
+        assertThat(report.lines()).singleElement().satisfies(l -> {
+            assertThat(l.amount()).isEqualByComparingTo("30.00");
+            assertThat(l.cancelled()).isEqualByComparingTo("20.00");
+            assertThat(l.net()).isEqualByComparingTo("10.00");
+        });
+        assertThat(report.total()).isEqualByComparingTo("10.00");
+        assertThat(report.cancelledTotal()).isEqualByComparingTo("20.00");
+        assertThat(report.methods()).singleElement().satisfies(m -> {
+            assertThat(m.amount()).isEqualByComparingTo("10.00");
+            assertThat(m.cancelled()).isEqualByComparingTo("20.00");
+        });
+        String csv = report.toCsv(java.time.ZoneId.of("Europe/Zurich"));
+        assertThat(csv).startsWith("\uFEFFZeit;Tisch;Bedienung;Zahlmittel;Betrag;Storniert;Netto;Erhalten;Rückgeld\n");
+        assertThat(csv).contains(";T1;Anna;Bar;30.00;20.00;10.00;50.00;20.00\n");
     }
 
     @Test

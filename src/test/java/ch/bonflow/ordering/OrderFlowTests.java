@@ -494,6 +494,35 @@ class OrderFlowTests {
     }
 
     @Test
+    void paymentReportSumsPerMethodWithinThePeriod() {
+        PaymentMethod cash = paymentMethods.findAllByOrderBySortOrderAscNameAsc().stream()
+                .filter(PaymentMethod::isCash).findFirst().orElseThrow();
+        PaymentMethod twint = new PaymentMethod();
+        twint.setName("T-Twint2");
+        twint = paymentMethods.save(twint);
+        Instant before = Instant.now().minusSeconds(60);
+        orders.submit(new SubmitOrder(UUID.randomUUID(), tableId, null, List.of(line(beer, 1)),
+                new PaymentInfo(cash.getId(), new BigDecimal("10"))), waiterId);
+        orders.submit(new SubmitOrder(UUID.randomUUID(), tableId, null, List.of(line(beer, 2)),
+                new PaymentInfo(cash.getId(), new BigDecimal("50"))), waiterId);
+        orders.submit(new SubmitOrder(UUID.randomUUID(), tableId, null, List.of(line(schnitzel, 1)),
+                new PaymentInfo(twint.getId(), null)), waiterId);
+        orders.submit(order(UUID.randomUUID(), line(beer, 1)), waiterId); // no payment recorded
+
+        PaymentReport report = orders.paymentReport(before, Instant.now().plusSeconds(60));
+
+        assertThat(report.count()).isEqualTo(3);
+        assertThat(report.total()).isEqualByComparingTo("40.00");
+        assertThat(report.methods()).extracting(PaymentReport.MethodTotal::methodName,
+                PaymentReport.MethodTotal::count).containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple("Bar", 2),
+                        org.assertj.core.groups.Tuple.tuple("T-Twint2", 1));
+        assertThat(report.lines()).extracting(PaymentReport.Line::tableLabel, PaymentReport.Line::waiterName)
+                .containsOnly(org.assertj.core.groups.Tuple.tuple("T1", "Anna"));
+        assertThat(orders.paymentReport(before.minusSeconds(3600), before).count()).isZero();
+    }
+
+    @Test
     void inactivePaymentMethodsAreRejected() {
         PaymentMethod old = new PaymentMethod();
         old.setName("T-Alt");

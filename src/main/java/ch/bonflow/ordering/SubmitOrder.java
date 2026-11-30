@@ -13,5 +13,11 @@ public record SubmitOrder(
         @NotNull UUID id,
         @NotNull Long tableId,
         @Size(max = 500) String note,
-        @NotEmpty @Size(max = 100) List<@Valid @NotNull NewItem> items) {
+        @NotEmpty @Size(max = 100) List<@Valid @NotNull NewItem> items,
+        @Valid PaymentInfo payment) {
+
+    /** Without payment. */
+    public SubmitOrder(UUID id, Long tableId, String note, List<NewItem> items) {
+        this(id, tableId, note, items, null);
+    }
 }

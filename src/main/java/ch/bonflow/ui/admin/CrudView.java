@@ -67,6 +67,11 @@ abstract class CrudView<T extends AbstractEntity> extends VerticalLayout {
     protected void beforeSave(T item) {
     }
 
+    /** Whether the entry may be deleted; the delete button is hidden otherwise. */
+    protected boolean canDelete(T item) {
+        return true;
+    }
+
     protected List<T> loadItems() {
         return repository.findAll();
     }
@@ -97,7 +102,7 @@ abstract class CrudView<T extends AbstractEntity> extends VerticalLayout {
         current = item;
         binder.readBean(item);
         dialog.setHeaderTitle(item.isNew() ? "Neu anlegen" : "Bearbeiten");
-        delete.setVisible(!item.isNew());
+        delete.setVisible(!item.isNew() && canDelete(item));
         dialog.open();
     }
 

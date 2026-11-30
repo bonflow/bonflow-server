@@ -19,7 +19,8 @@ public record MasterDataDocument(
         List<StationEntry> stations,
         List<ModifierGroupEntry> modifierGroups,
         List<CategoryEntry> categories,
-        List<ArticleEntry> articles) {
+        List<ArticleEntry> articles,
+        List<PaymentMethodEntry> paymentMethods) {
 
     public record AreaEntry(String name, String color) {
     }
@@ -39,6 +40,10 @@ public record MasterDataDocument(
 
     /** @param path names from the top category down to this one, e.g. ["Getränke", "Bier"] */
     public record CategoryEntry(List<String> path, Integer sortOrder, String defaultStation, String color) {
+    }
+
+    /** @param cash the built-in cash method ("Bar"); the app asks for the amount handed over */
+    public record PaymentMethodEntry(String name, Boolean cash, Integer sortOrder, Boolean active) {
     }
 
     /** @param category path of the category, see {@link CategoryEntry} */

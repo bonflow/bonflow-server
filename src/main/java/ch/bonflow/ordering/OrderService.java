@@ -1,5 +1,6 @@
 package ch.bonflow.ordering;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,6 +17,8 @@ import ch.bonflow.masterdata.DiningTable;
 import ch.bonflow.masterdata.DiningTableRepository;
 import ch.bonflow.masterdata.Modifier;
 import ch.bonflow.masterdata.ModifierGroup;
+import ch.bonflow.masterdata.PaymentMethod;
+import ch.bonflow.masterdata.PaymentMethodRepository;
 import ch.bonflow.masterdata.SettingsService;
 import ch.bonflow.masterdata.Station;
 import ch.bonflow.routing.TicketKind;
@@ -51,10 +54,14 @@ public class OrderService {
     private final Clock clock;
     private final WaiterService waiters;
     private final SettingsService settings;
+    private final PaymentMethodRepository paymentMethods;
+    private final OrderPaymentRepository payments;
 
     OrderService(CustomerOrderRepository orders, DiningTableRepository tables, ArticleRepository articles,
             TicketService tickets, ApplicationEventPublisher events, Clock clock, WaiterService waiters,
-            SettingsService settings) {
+            SettingsService settings, PaymentMethodRepository paymentMethods, OrderPaymentRepository payments) {
+        this.paymentMethods = paymentMethods;
+        this.payments = payments;
         this.waiters = waiters;
         this.settings = settings;
         this.orders = orders;
@@ -81,6 +88,7 @@ public class OrderService {
         CustomerOrder order = new CustomerOrder(cmd.id(), table.getId(), waiterId, clock.instant(), cmd.note());
         Map<OrderItem, Long> routed = buildItems(order, cmd.items(), 1);
         orders.saveAndFlush(order); // assigns item ids, needed for the tickets
+        recordPayment(order, 1, cmd.payment(), cmd.items());
         createTickets(order, 1, TicketKind.NEW, routed);
         return new OrderResult(view(order), true);
     }
@@ -98,6 +106,7 @@ public class OrderService {
         }
         Map<OrderItem, Long> routed = buildItems(order, cmd.items(), next);
         orders.flush(); // order is managed: flush persists the new items in place (save() would merge copies)
+        recordPayment(order, next, cmd.payment(), cmd.items());
         createTickets(order, next, TicketKind.ADDITION, routed);
         return view(order);
     }
@@ -256,6 +265,35 @@ public class OrderService {
         return routed;
     }
 
+    /**
+     * Stores how a submission was paid. The amount is computed from the article prices; for cash the
+     * amount handed over must cover it and the change is stored with it.
+     */
+    private void recordPayment(CustomerOrder order, int submissionNo, PaymentInfo payment, List<NewItem> lines) {
+        if (payment == null) {
+            return;
+        }
+        PaymentMethod method = paymentMethods.findById(payment.methodId()).filter(PaymentMethod::isActive)
+                .orElseThrow(() -> new OrderRejectedException("Unknown or inactive payment method " + payment.methodId()));
+        Map<Long, Article> byId = articles.findAllById(
+                lines.stream().map(NewItem::articleId).collect(Collectors.toSet()))
+                .stream().collect(Collectors.toMap(Article::getId, a -> a));
+        BigDecimal amount = lines.stream()
+                .map(l -> byId.get(l.articleId()).getPrice().multiply(BigDecimal.valueOf(l.quantity())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal tendered = null;
+        BigDecimal change = null;
+        if (method.isCash()) {
+            tendered = payment.tendered();
+            if (tendered == null || tendered.compareTo(amount) < 0) {
+                throw new OrderRejectedException("Amount handed over does not cover " + amount);
+            }
+            change = tendered.subtract(amount);
+        }
+        payments.save(new OrderPayment(order.getId(), submissionNo, method.getId(), method.getName(), amount,
+                tendered, change, clock.instant()));
+    }
+
     private static void validateModifiers(Article article, Set<Long> modifierIds) {
         Map<Long, ModifierGroup> groupOf = new HashMap<>();
         for (ModifierGroup group : article.getModifierGroups()) {
@@ -296,7 +334,8 @@ public class OrderService {
         return new OrderView(o.getId(), o.getDiningTableId(), o.getWaiterId(), o.getStatus(), o.getCreatedAt(),
                 o.getSubmittedAt(), o.getNote(),
                 o.getItems().stream().map(OrderView.ItemView::of).toList(),
-                tickets.ticketsOfOrder(o.getId()));
+                tickets.ticketsOfOrder(o.getId()),
+                payments.findAllByOrderIdOrderById(o.getId()).stream().map(OrderPayment::toView).toList());
     }
 
     private static String blankToNull(String s) {

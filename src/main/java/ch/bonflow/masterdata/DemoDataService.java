@@ -8,13 +8,14 @@ import java.util.Set;
 import ch.bonflow.masterdata.MasterDataDocument.AreaEntry;
 import ch.bonflow.masterdata.MasterDataDocument.ArticleEntry;
 import ch.bonflow.masterdata.MasterDataDocument.CategoryEntry;
+import ch.bonflow.masterdata.MasterDataDocument.PaymentMethodEntry;
 import ch.bonflow.masterdata.MasterDataDocument.PrinterEntry;
 import ch.bonflow.masterdata.MasterDataDocument.StationEntry;
 import ch.bonflow.masterdata.MasterDataDocument.TableEntry;
 import org.springframework.stereotype.Service;
 
 /**
- * Sample master data for trying out BonFlow: five areas with tables A1-A8 to E1-E8, two printers
+ * Sample master data for trying out BonFlow: five areas with tables A1-A8 to E1-E8, payment methods (Bar, Twint), two printers
  * (Buffet, Küche) with one station each, the categories Getränke and Essen and a few articles.
  *
  * <p>It is imported like a file from the master data import: entries are matched by name, existing
@@ -61,7 +62,8 @@ public class DemoDataService {
                 List.of(),
                 List.of(new CategoryEntry(List.of(DRINKS), 1, BUFFET, "#0288D1"),
                         new CategoryEntry(List.of(FOOD), 2, KITCHEN, "#EF6C00")),
-                articles());
+                articles(),
+                List.of(new PaymentMethodEntry("Bar", true, 0, true), new PaymentMethodEntry("Twint", false, 1, true)));
     }
 
     private static List<ArticleEntry> articles() {

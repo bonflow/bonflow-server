@@ -59,6 +59,10 @@ class OrderPayment {
         this.paidAt = paidAt;
     }
 
+    int getSubmissionNo() {
+        return submissionNo;
+    }
+
     UUID getOrderId() {
         return orderId;
     }

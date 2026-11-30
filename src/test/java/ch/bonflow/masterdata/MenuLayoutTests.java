@@ -220,6 +220,84 @@ class MenuLayoutTests {
     }
 
     @Test
+    void rowHeightHasDefaultsPerDeviceAndIsValidated() {
+        var snapshot = masterData.snapshot().layouts();
+        assertThat(snapshot).extracting(MasterDataSnapshot.LayoutDto::rowHeight).containsExactly(60, 72);
+
+        layouts.setRowHeight(DeviceType.PHONE, 90);
+        flush();
+        assertThat(masterData.snapshot().layouts().get(0).rowHeight()).isEqualTo(90);
+        assertThatThrownBy(() -> layouts.setRowHeight(DeviceType.PHONE, 20)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> layouts.setRowHeight(DeviceType.PHONE, 200)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void copyingTakesOverArrangementAndColumnsButKeepsTheRowHeight() {
+        layouts.setMode(DeviceType.TABLET, LayoutMode.CUSTOM);
+        MenuFolder root = layouts.root(DeviceType.TABLET); // 6 columns
+        layouts.placeArticle(root.getId(), 1, cola);
+        MenuFolder warm = layouts.createFolder(root.getId(), 3, "Warm", "#e53935");
+        layouts.placeArticle(warm.getId(), 0, coffee);
+        flush();
+
+        layouts.copyLayout(DeviceType.TABLET, DeviceType.PHONE);
+        flush();
+
+        var phone = masterData.snapshot().layouts().get(0);
+        assertThat(phone.mode()).isEqualTo("CUSTOM");
+        assertThat(phone.columns()).isEqualTo(6);
+        assertThat(phone.rowHeight()).isEqualTo(60);
+        assertThat(phone.root().slots()).extracting(MasterDataSnapshot.SlotDto::position).startsWith(1, 3);
+        assertThat(phone.root().slots().get(1).folder().name()).isEqualTo("Warm");
+        // the tablet is untouched, and both are independent copies
+        assertThat(layouts.placementCounts(DeviceType.TABLET)).containsEntry(cola, 1L);
+        assertThat(layouts.placementCounts(DeviceType.PHONE)).containsEntry(cola, 1L).containsEntry(coffee, 1L);
+        assertThatThrownBy(() -> layouts.copyLayout(DeviceType.PHONE, DeviceType.PHONE))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void severalSlotsMoveToTheFirstFreePlacesAndAreRemovedTogether() {
+        layouts.setMode(DeviceType.PHONE, LayoutMode.CUSTOM);
+        MenuFolder root = layouts.root(DeviceType.PHONE);
+        MenuFolder sub = layouts.createFolder(root.getId(), 5, "Sub", null);
+        layouts.placeArticle(sub.getId(), 0, beer); // occupied place in the target
+        layouts.placeArticle(root.getId(), 0, cola);
+        layouts.placeArticle(root.getId(), 1, coffee);
+        flush();
+        long colaSlot = layouts.slots(root.getId()).stream().filter(x -> x.getArticle() != null
+                && x.getArticle().getId() == cola).findFirst().orElseThrow().getId();
+        long coffeeSlot = layouts.slots(root.getId()).stream().filter(x -> x.getArticle() != null
+                && x.getArticle().getId() == coffee).findFirst().orElseThrow().getId();
+
+        layouts.moveSlots(List.of(coffeeSlot, colaSlot), sub.getId(), 0);
+        flush();
+
+        assertThat(positions(sub.getId())).containsEntry(beer, 0).containsEntry(cola, 1).containsEntry(coffee, 2);
+        assertThat(layouts.slots(root.getId())).hasSize(1); // only the folder is left
+
+        layouts.removeSlots(List.of(colaSlot, coffeeSlot));
+        flush();
+        assertThat(positions(sub.getId())).containsOnlyKeys(beer);
+    }
+
+    @Test
+    void removingAFolderTogetherWithSlotsInsideItIsFine() {
+        layouts.setMode(DeviceType.PHONE, LayoutMode.CUSTOM);
+        MenuFolder root = layouts.root(DeviceType.PHONE);
+        MenuFolder sub = layouts.createFolder(root.getId(), 0, "Sub", null);
+        layouts.placeArticle(sub.getId(), 0, beer);
+        flush();
+        long folderSlot = layouts.slots(root.getId()).get(0).getId();
+        long beerSlot = layouts.slots(sub.getId()).get(0).getId();
+
+        layouts.removeSlots(List.of(beerSlot, folderSlot));
+        flush();
+
+        assertThat(layouts.slots(root.getId())).isEmpty();
+    }
+
+    @Test
     void placementCountsShowArticlesArrangedMoreThanOnce() {
         layouts.setMode(DeviceType.PHONE, LayoutMode.CUSTOM);
         MenuFolder root = layouts.root(DeviceType.PHONE);

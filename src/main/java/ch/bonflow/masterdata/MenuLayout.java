@@ -23,6 +23,18 @@ public class MenuLayout extends AbstractEntity {
     @Column(nullable = false)
     private int columns = 3;
 
+    /** Height of a tile in the app (dp). */
+    @Column(name = "row_height", nullable = false)
+    private int rowHeight = 60;
+
+    public int getRowHeight() {
+        return rowHeight;
+    }
+
+    public void setRowHeight(int rowHeight) {
+        this.rowHeight = rowHeight;
+    }
+
     public DeviceType getDeviceType() {
         return deviceType;
     }

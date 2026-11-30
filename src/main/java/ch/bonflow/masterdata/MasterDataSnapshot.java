@@ -46,10 +46,10 @@ public record MasterDataSnapshot(
     }
 
     /**
-     * Arrangement of the menu for one device type ({@code PHONE}, {@code TABLET}). {@code mode} is
+     * Arrangement of the menu for one device type; {@code rowHeight} is the tile height in dp ({@code PHONE}, {@code TABLET}). {@code mode} is
      * {@code ALPHABETICAL} (no {@code root}: the standard menu) or {@code CUSTOM}.
      */
-    public record LayoutDto(String deviceType, String mode, int columns, FolderDto root) {
+    public record LayoutDto(String deviceType, String mode, int columns, int rowHeight, FolderDto root) {
     }
 
     /** A page of the grid; slots are sorted by position (row * columns + column), gaps are empty places. */

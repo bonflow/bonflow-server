@@ -74,7 +74,8 @@ public class MenuLayoutView extends VerticalLayout {
     private long folderId;
     private boolean loading;
 
-    public MenuLayoutView(MenuLayoutService service, ArticleRepository articles) {
+    public MenuLayoutView(MenuLayoutService service, ArticleRepository articles,
+            ch.bonflow.masterdata.MasterDataTransferService transfer) {
         this.service = service;
         this.articles = articles;
         setSizeFull();
@@ -107,7 +108,10 @@ public class MenuLayoutView extends VerticalLayout {
         });
         generate.addClickListener(e -> confirmGenerate());
 
-        HorizontalLayout toolbar = new HorizontalLayout(mode, columns, generate);
+        Button transferButton = new Button("Import / Export", VaadinIcon.EXCHANGE.create(),
+                e -> new TransferDialog(transfer, List.of(ch.bonflow.masterdata.TransferSection.LAYOUTS),
+                        this::reload).open());
+        HorizontalLayout toolbar = new HorizontalLayout(mode, columns, generate, transferButton);
         toolbar.setDefaultVerticalComponentAlignment(Alignment.END);
 
         path.getStyle().set("display", "flex").set("flex-wrap", "wrap").set("gap", "0.25rem")

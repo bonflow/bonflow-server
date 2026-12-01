@@ -124,7 +124,7 @@
     <dependency>
       <groupId>org.jmdns</groupId>
       <artifactId>jmdns</artifactId>
-      <version>3.5.12</version>
+      <version>3.6.5</version>
     </dependency>
     <!-- QR code with the server address for the admin UI -->
     <dependency>

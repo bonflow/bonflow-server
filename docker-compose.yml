@@ -18,6 +18,8 @@ services:
       retries: 5
 
   app:
+    # published image; `build: .` is only used if you build the image yourself (docker compose build)
+    image: ghcr.io/bonflow/bonflow-server:${BONFLOW_VERSION:-latest}
     build: .
     restart: unless-stopped
     depends_on:
@@ -32,7 +34,11 @@ services:
       BONFLOW_ADMIN_PASSWORD: ${BONFLOW_ADMIN_PASSWORD:?set BONFLOW_ADMIN_PASSWORD}
       BONFLOW_STATION_USERNAME: ${BONFLOW_STATION_USERNAME:-station}
       BONFLOW_STATION_PASSWORD: ${BONFLOW_STATION_PASSWORD:-}
+      # root certificate of Caddy's own CA (docs/setup-lan.md): handed to the app by the QR code
+      BONFLOW_CA_FILE: ${BONFLOW_CA_FILE:-}
       TZ: ${TZ:-Europe/Zurich}
+    volumes:
+      - ./ca:/ca:ro
 
   # Daily database dumps into ./backups, 14 days kept (see docs/backup.md).
   backup:
@@ -59,15 +65,12 @@ services:
   # Docker network. Needs BONFLOW_PUBLIC_URL, see docs/discovery.md.
   announce:
     profiles: ["discovery"]
-    image: python:3.13-alpine
+    build: ./docker/announce   # built once (needs internet), runs offline afterwards
     restart: unless-stopped
     network_mode: host
     environment:
       BONFLOW_DISCOVERY_NAME: ${BONFLOW_DISCOVERY_NAME:-BonFlow}
       BONFLOW_PUBLIC_URL: ${BONFLOW_PUBLIC_URL:-}
-    volumes:
-      - ./docker/announce/announce.py:/announce.py:ro
-    command: ["sh", "-c", "pip install --quiet --no-cache-dir zeroconf && python -u /announce.py"]
 
   # Optional waiter web app, served at /app/ (enable with COMPOSE_PROFILES=web in .env).
   # Copies the files of the image into the shared volume and exits; the proxy serves them.

@@ -52,3 +52,6 @@ vaadin-dev-bundle/
 # Database dumps written by the backup service
 /backups/
 
+
+# root certificate copied for the QR code (docs/setup-lan.md)
+/ca/

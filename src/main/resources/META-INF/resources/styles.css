@@ -1,0 +1,10 @@
+/* BonFlow colours (same as the logo on bonflow.ch and the launcher icon of the app).
+   Aura needs the -light and -dark variants; the bare --aura-accent-color is read-only. */
+html {
+  /* orange of the arrow in the logo */
+  --aura-accent-color-light: #e8772e;
+  --aura-accent-color-dark: #e8772e;
+
+  /* cream of the launcher icon, in the light colour scheme only */
+  --aura-background-color-light: #faf7f2;
+}

@@ -62,7 +62,7 @@ class SecurityConfig {
     @Order(2)
     SecurityFilterChain vaadinSecurity(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(auth -> auth
-                .requestMatchers("/actuator/health/**", "/actuator/info", "/icons/**").permitAll());
+                .requestMatchers("/actuator/health/**", "/actuator/info", "/icons/**", "/styles.css").permitAll());
         http.with(VaadinSecurityConfigurer.vaadin(), vaadin -> vaadin.loginView(LoginView.class));
         return http.build();
     }

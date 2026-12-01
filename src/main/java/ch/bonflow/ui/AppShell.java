@@ -11,10 +11,11 @@ import com.vaadin.flow.theme.aura.Aura;
  * rely on for live ticket updates (docs/architecture.md section 6).
  *
  * <p>Once an app shell exists, Vaadin no longer loads a theme by itself, so the Aura theme is
- * loaded explicitly.
+ * loaded explicitly, followed by our colours in {@code META-INF/resources/styles.css}.
  */
 @Push
 @StyleSheet(Aura.STYLESHEET)
+@StyleSheet("styles.css")
 public class AppShell implements AppShellConfigurator {
 
     /** Icon of the admin UI in the browser tab (the same mark as bonflow.ch). */

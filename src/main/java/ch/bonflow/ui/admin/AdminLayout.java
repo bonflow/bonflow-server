@@ -17,6 +17,7 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H1;
+import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
@@ -52,6 +53,9 @@ public class AdminLayout extends AppLayout implements AfterNavigationObserver {
     public AdminLayout(AdminUserService accounts, AuthenticationContext authentication,
             ObjectProvider<BuildProperties> build) {
         this.accounts = accounts;
+        Image logo = new Image("icons/favicon.svg", "BonFlow");
+        logo.setHeight("2rem");
+        logo.getStyle().set("margin-left", "0.25rem");
         H1 title = new H1("BonFlow Admin");
         title.getStyle().set("font-size", "1.25rem").set("margin", "0");
 
@@ -65,7 +69,7 @@ public class AdminLayout extends AppLayout implements AfterNavigationObserver {
         HorizontalLayout account = new HorizontalLayout(user, password, logout);
         account.setAlignItems(FlexComponent.Alignment.CENTER);
         account.getStyle().set("margin-left", "auto").set("padding-right", "1rem");
-        addToNavbar(new DrawerToggle(), title, account);
+        addToNavbar(new DrawerToggle(), logo, title, account);
 
         SideNav nav = new SideNav();
         nav.addItem(new SideNavItem("Start", AdminHomeView.class, VaadinIcon.HOME.create()));

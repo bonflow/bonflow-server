@@ -36,6 +36,12 @@ class ApplicationSmokeTest {
     }
 
     @Test
+    void theIconOfTheAdminIsPublicBecauseTheLoginPageShowsItToo() throws Exception {
+        mvc.perform(get("/icons/favicon.svg")).andExpect(status().isOk());
+        mvc.perform(get("/icons/favicon-32.png")).andExpect(status().isOk());
+    }
+
+    @Test
     void exportsOpenApiSpec() throws Exception {
         String spec = mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())

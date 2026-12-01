@@ -23,7 +23,8 @@ proxy of `docker-compose.yml` set it, otherwise the app would speak plain HTTP t
 
 Multicast does not leave a Docker network (neither the default bridge nor a network defined in the compose
 file), so the server container cannot announce itself. `docker-compose.yml` therefore has a small `announce`
-service in the **host network**: set `COMPOSE_PROFILES=discovery` (comma separated with `web` if both are used),
+service in the **host network** (built once from `docker/announce/Dockerfile`, which needs internet; it runs offline
+afterwards): set `COMPOSE_PROFILES=discovery` (comma separated with `web` if both are used),
 `BONFLOW_DISCOVERY_NAME` and `BONFLOW_PUBLIC_URL` in `.env` and run `docker compose up -d`. Check with
 `docker compose logs announce`.
 

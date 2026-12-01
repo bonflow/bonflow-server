@@ -84,9 +84,11 @@ bonflow.lan {
    the profile, then enable it under *Settings → General → About → Certificate Trust Settings*;
    Android: *Settings → Security → Install a certificate → CA certificate*).
 
-> **Check the waiter app first.** Android apps do not necessarily trust user-installed CAs, and the
-> Dart HTTP client the Flutter app uses may only look at the system certificate store. Test the app
-> against the internal CA early. If it refuses the connection, use option B or C.
+> **The waiter app does not need the certificate installed.** The QR code under *App verbinden* in the
+> admin also carries Caddy's root certificate and the app trusts the server with it (set
+> `BONFLOW_CA_FILE`). Only browsers and tablets with the web app need the installed certificate.
+> A complete guide for an isolated venue network (DHCP, DNS, certificate) is in
+> [setup-lan.md](setup-lan.md).
 
 ### Option B: a real domain name (no certificate installation on devices)
 

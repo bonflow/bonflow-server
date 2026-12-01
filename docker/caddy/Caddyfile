@@ -14,6 +14,14 @@ bonflow.lan {
 		file_server
 	}
 
+	# Root certificate of this CA for browsers and tablets (the waiter app gets it by the QR code)
+	handle /ca.crt {
+		rewrite * /root.crt
+		root * /data/caddy/pki/authorities/local
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+
 	handle {
 		reverse_proxy app:8080
 	}

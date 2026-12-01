@@ -63,6 +63,9 @@ bonflow:
     connect-timeout: 3s
     write-timeout: 5s
     zone: Europe/Zurich
+  connect:
+    # Root certificate of the proxy's own CA (PEM), handed to the app by the QR code; see docs/setup-lan.md
+    ca-file: ${BONFLOW_CA_FILE:}
   discovery:
     # Announce the server as _bonflow._tcp in the LAN (mDNS), see docs/discovery.md
     enabled: ${BONFLOW_DISCOVERY_ENABLED:false}

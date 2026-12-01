@@ -130,7 +130,7 @@
     <dependency>
       <groupId>com.google.zxing</groupId>
       <artifactId>core</artifactId>
-      <version>3.5.3</version>
+      <version>3.5.4</version>
     </dependency>
 
     <!-- Test (Boot 4: one test starter per technology; Testcontainers 2 artifact names) -->

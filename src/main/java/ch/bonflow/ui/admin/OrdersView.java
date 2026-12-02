@@ -54,7 +54,7 @@ import jakarta.annotation.security.RolesAllowed;
 public class OrdersView extends VerticalLayout {
 
     private static final int LIMIT = 200;
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd.MM. HH:mm");
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
     private static final DateTimeFormatter SECONDS = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private final DiningTableRepository tableRepository;

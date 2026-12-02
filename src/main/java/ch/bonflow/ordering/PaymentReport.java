@@ -29,7 +29,7 @@ public record PaymentReport(List<MethodTotal> methods, int count, BigDecimal tot
         }
     }
 
-    private static final DateTimeFormatter CSV_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final DateTimeFormatter CSV_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
 
     /** Semicolon separated with a byte order mark, so that Excel opens it with umlauts and decimals intact. */
     public String toCsv(ZoneId zone) {
